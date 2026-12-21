@@ -42,3 +42,25 @@ export default function MethodologyFaq() {
               <button
                 type="button"
                 onClick={() => setOpenIndex(isOpen ? -1 : idx)}
+                className="w-full flex items-center justify-between gap-4 px-5 py-4 text-left hover:bg-secondary/40 transition-colors cursor-pointer"
+              >
+                <span className="text-sm font-medium text-foreground">{item.q}</span>
+                <ChevronDown
+                  className={cn(
+                    'w-4 h-4 text-muted-foreground shrink-0 transition-transform',
+                    isOpen && 'rotate-180'
+                  )}
+                />
+              </button>
+              {isOpen && (
+                <div className="px-5 pb-4 text-sm text-muted-foreground leading-relaxed max-w-3xl">
+                  {item.a}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

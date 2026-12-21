@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] adapter.js
 import { NextResponse } from 'next/server';
 const connectDB = require('./config/database');
 const logger = require('./utils/logger');

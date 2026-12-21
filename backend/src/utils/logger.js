@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] logger.js
+// [Commity Phase 2: Implement] logger.js
 const winston = require('winston');
 const path = require('path');
 const fs = require('fs');
@@ -109,22 +109,23 @@ const logger = winston.createLogger({
   ],
 });
 
-// Create HTTP request logger middleware
-logger.http = (req, res, next) => {
-  const start = Date.now();
-  
-  res.on('finish', () => {
-    const duration = Date.now() - start;
-    const message = `${req.method} ${req.originalUrl} ${res.statusCode} - ${duration}ms`;
-    
-    if (res.statusCode >= 400) {
-      logger.warn(message);
-    } else {
-      logger.http(message);
-    }
-  });
-  
-  next();
+// Create HTTP request logger (supports both string message and Express middleware)
+const rawHttp = logger.http.bind(logger);
+logger.http = (reqOrMessage, res, next) => {
+  if (typeof next === 'function' && res && typeof res.on === 'function') {
+    const start = Date.now();
+    res.on('finish', () => {
+      const duration = Date.now() - start;
+      const message = `${reqOrMessage.method} ${reqOrMessage.originalUrl} ${res.statusCode} - ${duration}ms`;
+      if (res.statusCode >= 400) {
+        logger.warn(message);
+      } else {
+        rawHttp(message);
+      }
+    });
+    return next();
+  }
+  return rawHttp(reqOrMessage);
 };
 
 // Helper methods for structured logging

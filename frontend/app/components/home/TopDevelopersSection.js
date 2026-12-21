@@ -62,3 +62,35 @@ export default function TopDevelopersSection({ developers, isLoading }) {
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 pt-4 border-t border-border">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Contribs
+                      </div>
+                      <div className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                        {formatNumber(contribs)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Followers
+                      </div>
+                      <div className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                        {formatNumber(dev.followers || 0)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Repos
+                      </div>
+                      <div className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                        {formatNumber(dev.publicRepos ?? dev.repos ?? 0)}
+                      </div>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+      </div>
+    </section>
+  );
+}

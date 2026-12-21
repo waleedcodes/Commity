@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] api.js
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 class ApiService {

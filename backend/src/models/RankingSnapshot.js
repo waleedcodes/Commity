@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] RankingSnapshot.js
+// [Commity Phase 2: Implement] RankingSnapshot.js
 const mongoose = require('mongoose');
 
 const rankedUserSchema = new mongoose.Schema({
@@ -6,6 +6,9 @@ const rankedUserSchema = new mongoose.Schema({
     type: Number,
     required: true,
   },
+  countryRankAll: Number,
+  countryRankPublic: Number,
+  countryRankCommits: Number,
   username: {
     type: String,
     required: true,

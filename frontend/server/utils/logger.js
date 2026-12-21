@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] logger.js
 /**
  * Serverless-friendly Logger for Next.js and Vercel
  * Uses console outputs with timestamps and status indicators

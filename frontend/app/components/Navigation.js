@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] Navigation.js
 'use client';
 
 import { useState, useEffect } from 'react';

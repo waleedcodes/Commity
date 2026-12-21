@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] api.js
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 const inflightRequests = new Map();

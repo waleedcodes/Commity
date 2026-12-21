@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] committersService.js
 const logger = require('../utils/logger');
 const GitHubRankingService = require('./githubRankingService');
 

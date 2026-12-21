@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: test-github-api.js
 require('dotenv').config();
 const { createGitHubClient } = require('./src/config/github');
 

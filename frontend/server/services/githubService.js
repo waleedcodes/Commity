@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] githubService.js
 const { createGitHubClient, createGraphQLClient, withGitHubSlot, GITHUB_CONFIG } = require('../config/github');
 const logger = require('../utils/logger');
 const CacheManager = require('../utils/cache');

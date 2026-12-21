@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] not-found.js
 import Link from 'next/link';
 
 export default function NotFound() {

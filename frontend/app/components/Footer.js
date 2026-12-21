@@ -40,3 +40,24 @@ export default function Footer() {
             >
               Source
             </a>
+          </div>
+        </div>
+
+        <div className="mt-8 pt-6 border-t border-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>&copy; {new Date().getFullYear()} Commity</span>
+          <span>
+            Maintained by{' '}
+            <a
+              href="https://github.com/waleedcodes"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-foreground hover:underline underline-offset-4"
+            >
+              @waleedcodes
+            </a>
+          </span>
+        </div>
+      </div>
+    </footer>
+  );
+}

@@ -1,10 +1,19 @@
 import { NextResponse } from 'next/server';
+import mongoose from 'mongoose';
+
+const DB_STATE = {
+  0: 'disconnected',
+  1: 'connected',
+  2: 'connecting',
+  3: 'disconnecting',
+};
 
 export async function GET() {
+  const readyState = mongoose.connection?.readyState ?? 0;
   return NextResponse.json({
-    status: 'OK',
-    timestamp: new Date().toISOString(),
+    status: 'ok',
+    database: DB_STATE[readyState] || 'unknown',
     environment: process.env.NODE_ENV || 'development',
-    server: 'Next.js App Router (Vercel Serverless)',
+    timestamp: new Date().toISOString(),
   });
 }

@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] page.js
 'use client';
 
 import { useState, useMemo, useEffect, useCallback } from 'react';

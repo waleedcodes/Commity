@@ -19,3 +19,24 @@ export default function Footer() {
             </p>
           </div>
 
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
+            <Link href="/leaderboard" className="hover:text-foreground transition-colors">
+              Leaderboard
+            </Link>
+            <Link href="/profile" className="hover:text-foreground transition-colors">
+              Directory
+            </Link>
+            <Link href="/analytics" className="hover:text-foreground transition-colors">
+              Compare
+            </Link>
+            <Link href="/wrapped" className="hover:text-foreground transition-colors">
+              Wrapped
+            </Link>
+            <a
+              href="https://github.com/waleedcodes/Commity"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-foreground transition-colors"
+            >
+              Source
+            </a>

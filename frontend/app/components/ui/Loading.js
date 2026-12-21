@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: Loading.js
 export const LoadingSpinner = ({ size = 'md', className = '' }) => {
   const sizeClasses = {
     sm: 'h-4 w-4',

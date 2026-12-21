@@ -114,3 +114,120 @@ async function syncAuthenticLeaderboard() {
     const res = await gh.searchUsers(`location:"${REGION}" type:user`, {
       sort: 'followers',
       order: 'desc',
+      per_page: 100,
+      page: p,
+    });
+    if (p === 1 && res.totalCount) {
+      totalUsersFound = res.totalCount;
+    }
+    for (const u of res.users || []) {
+      const key = String(u.username || '').toLowerCase();
+      if (key && !seen.has(key) && u.type !== 'Organization') {
+        seen.add(key);
+        candidates.push(u);
+      }
+    }
+    console.log(`  Page ${p}/${CANDIDATE_PAGES}: ${candidates.length} unique candidates (total in region: ${totalUsersFound.toLocaleString()})`);
+    await sleep(300);
+  }
+
+  console.log(`[Sync] Querying verified 365-day GraphQL metrics in batches of ${BATCH_SIZE}...`);
+  const userMetrics = [];
+  let failedBatches = 0;
+
+  for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
+    const batch = candidates.slice(i, i + BATCH_SIZE);
+    try {
+      const rows = await fetchBatchMetrics(gh, batch);
+      userMetrics.push(...rows);
+    } catch (err) {
+      // Retry once with smaller half-batches if GitHub hits a temporary resource limit
+      console.warn(`\n  Batch ${i} failed (${err.message}); retrying in chunks of 5...`);
+      for (let j = 0; j < batch.length; j += 5) {
+        try {
+          const rows = await fetchBatchMetrics(gh, batch.slice(j, j + 5));
+          userMetrics.push(...rows);
+        } catch (innerErr) {
+          failedBatches++;
+          console.warn(`  Sub-batch ${i + j} skipped: ${innerErr.message}`);
+        }
+        await sleep(300);
+      }
+    }
+    process.stdout.write('.');
+    await sleep(150);
+  }
+
+  console.log(`\n[Sync] Fetched ${userMetrics.length} candidate profiles (failed sub-batches: ${failedBatches}).`);
+
+  // Disqualify spam/bot anomalies and clear any stale ranks in MongoDB
+  const spamAccounts = userMetrics.filter((u) => u.isSpamAnomaly).map((u) => u.username);
+  console.log(`[Sync] Flagged anomalies (${spamAccounts.length}):`, spamAccounts);
+
+  if (spamAccounts.length > 0) {
+    await User.updateMany(
+      { username: { $in: spamAccounts } },
+      {
+        $set: {
+          countryRank: null,
+          countryRankAll: null,
+          countryRankPublic: null,
+          countryRankCommits: null,
+          dataQuality: 'unverified',
+        },
+      }
+    );
+  }
+
+  // Keep only legitimate developers meeting the minimum follower threshold
+  const qualifiedPool = userMetrics.filter(
+    (u) => !u.isSpamAnomaly && u.githubId && (u.followers || 0) >= MIN_FOLLOWERS
+  );
+  console.log(`[Sync] Qualified pool (${MIN_FOLLOWERS}+ followers, non-anomalous): ${qualifiedPool.length}`);
+
+  if (qualifiedPool.length === 0) {
+    throw new Error('No qualified candidates fetched; aborting snapshot write.');
+  }
+
+  // 3-category ranking with follower tie-breaker
+  const byAll = [...qualifiedPool].sort(
+    (a, b) => (b.totalContributions || 0) - (a.totalContributions || 0) || (b.followers || 0) - (a.followers || 0)
+  );
+  const byPublic = [...qualifiedPool].sort(
+    (a, b) => (b.publicContributions || 0) - (a.publicContributions || 0) || (b.followers || 0) - (a.followers || 0)
+  );
+  const byCommits = [...qualifiedPool].sort(
+    (a, b) => (b.totalCommits || 0) - (a.totalCommits || 0) || (b.followers || 0) - (a.followers || 0)
+  );
+
+  const rankAllMap = new Map(byAll.map((u, i) => [u.username, i + 1]));
+  const rankPublicMap = new Map(byPublic.map((u, i) => [u.username, i + 1]));
+  const rankCommitsMap = new Map(byCommits.map((u, i) => [u.username, i + 1]));
+
+  const topRanked = byAll.slice(0, TOP_QUOTA).map((u) => {
+    const countryRankAll = rankAllMap.get(u.username);
+    const countryRankPublic = rankPublicMap.get(u.username);
+    const countryRankCommits = rankCommitsMap.get(u.username);
+    return {
+      ...u,
+      rank: countryRankAll,
+      countryRankAll,
+      countryRankPublic,
+      countryRankCommits,
+      dataQuality: 'verified',
+    };
+  });
+
+  // Reset stale ranks for any existing users in this region NOT in the new topRanked list
+  const rankedUsernames = topRanked.map((u) => u.username);
+  await User.updateMany(
+    {
+      location: { $regex: REGION, $options: 'i' },
+      username: { $nin: rankedUsernames },
+      countryRank: { $ne: null },
+    },
+    {
+      $set: {
+        countryRank: null,
+        countryRankAll: null,
+        countryRankPublic: null,

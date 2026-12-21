@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] RankingSnapshot.js
 const mongoose = require('mongoose');
 
 const rankedUserSchema = new mongoose.Schema({

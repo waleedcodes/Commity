@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] not-found.js
 import Link from 'next/link';
 import { Button } from './components/ui/Button';
 import { Card, CardContent } from './components/ui/Card';

@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: seed.js
 const mongoose = require('mongoose');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });

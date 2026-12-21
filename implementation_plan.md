@@ -1,3 +1,4 @@
+<!-- [Deprecated] Scheduled for removal: implementation_plan.md -->
 # Architectural Overhaul: Authentic GitHub GraphQL Ranking Engine & Dynamic Platform
 
 ## 1. Problem & Architecture Review

@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] leaderboard.js
+// [Commity Phase 2: Implement] leaderboard.js
 const express = require('express');
 const router = express.Router();
 
@@ -127,7 +127,7 @@ router.get('/user/:username/rank',
 
 /**
  * @route   POST /api/leaderboard/sync-region
- * @desc    Force sync regional ranks from committers.top official data
+ * @desc    Force recalculate regional ranks using Commity native engine
  * @access  Public
  */
 router.post('/sync-region',

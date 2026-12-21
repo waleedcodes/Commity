@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: test-user-creation.js
 require('dotenv').config();
 const connectDB = require('./src/config/database');
 const GitHubService = require('./src/services/githubService');

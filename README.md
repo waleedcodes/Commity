@@ -1,4 +1,3 @@
-<!-- [Commity Phase 2: Implement] README.md -->
 <div align="center">
 
 # 🏆 Commity

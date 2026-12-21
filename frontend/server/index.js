@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: index.js
 // Load environment variables first
 require('dotenv').config();
 console.log('✅ Environment variables loaded');

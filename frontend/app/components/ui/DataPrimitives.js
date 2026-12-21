@@ -37,3 +37,42 @@ export function SectionHeader({ kicker, title, description, action, className })
             {kicker}
           </div>
         )}
+        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
+          {title}
+        </h2>
+        {description && (
+          <p className="text-sm text-muted-foreground max-w-2xl">{description}</p>
+        )}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+export function RankBadge({ rank, regionCode, className }) {
+  if (!rank) {
+    return (
+      <span
+        className={cn(
+          'inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[11px] font-medium border border-border bg-secondary/60 text-muted-foreground',
+          className
+        )}
+      >
+        Unranked
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[11px] font-medium tabular-nums border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+        className
+      )}
+    >
+      #{rank}
+      {regionCode ? ` ${regionCode}` : ''}
+    </span>
+  );
+}
+

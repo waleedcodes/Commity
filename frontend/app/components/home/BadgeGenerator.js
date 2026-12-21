@@ -30,3 +30,36 @@ export default function BadgeGenerator() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
+      // clipboard unavailable
+    }
+  };
+
+  return (
+    <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-t border-border space-y-6">
+      <SectionHeader
+        kicker="README Badge"
+        title="Embed live rank status"
+        description="Dynamic SVG badge showing verified regional rank and 365-day contribution count. Unqualified accounts render as Unranked."
+      />
+
+      <div className="rounded-lg border border-border bg-card p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="GitHub username"
+            aria-label="Username for README badge"
+            className="h-9 w-full sm:w-64 px-3 rounded-md border border-border bg-background text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+          />
+
+          <div className="inline-flex rounded-md border border-border bg-background p-0.5 self-start sm:self-auto">
+            {['markdown', 'html'].map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => setFormat(opt)}
+                className={`px-3 py-1 rounded text-xs font-medium capitalize transition-colors cursor-pointer ${
+                  format === opt
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'

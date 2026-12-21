@@ -95,3 +95,52 @@ export default function RegionalExplorer({
                   href={`/profile/${handle}`}
                   className="grid grid-cols-12 gap-4 items-center px-4 py-3 hover:bg-secondary/40 transition-colors"
                 >
+                  <div className="col-span-2 sm:col-span-1">
+                    {activeCountry === 'all' ? (
+                      <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                    ) : (
+                      <RankBadge
+                        rank={officialRank}
+                        regionCode={isPakistan ? 'PK' : undefined}
+                      />
+                    )}
+                  </div>
+
+                  <div className="col-span-7 sm:col-span-5 flex items-center gap-3 min-w-0">
+                    <img
+                      src={user.avatarUrl || user.avatar || `https://github.com/${handle}.png?size=64`}
+                      alt={handle}
+                      className="h-8 w-8 rounded-full object-cover bg-secondary shrink-0 border border-border"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-foreground truncate">
+                        {user.name || handle}
+                      </div>
+                      <div className="text-xs font-mono text-muted-foreground truncate">
+                        @{handle}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="col-span-3 sm:col-span-2 text-right font-mono text-sm font-medium tabular-nums text-foreground">
+                    {Number(total).toLocaleString()}
+                  </div>
+
+                  <div className="hidden sm:block col-span-2 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                    {formatNumber(user.followers || 0)}
+                  </div>
+
+                  <div className="hidden sm:block col-span-2 text-right text-xs text-muted-foreground truncate">
+                    {user.location || '—'}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

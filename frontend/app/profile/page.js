@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] page.js
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';

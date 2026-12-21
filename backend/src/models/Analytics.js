@@ -433,7 +433,7 @@ analyticsSchema.methods.updateAverages = function() {
 };
 
 // Pre-save middleware
-analyticsSchema.pre('save', function(next) {
+analyticsSchema.pre('save', function() {
   // Synchronize usernames
   if (!this.githubUsername && this.username) {
     this.githubUsername = this.username;
@@ -478,8 +478,6 @@ analyticsSchema.pre('save', function(next) {
   // Update performance metrics
   this.calculatePerformanceScore();
   this.updateAverages();
-  
-  next();
 });
 
 module.exports = mongoose.model('Analytics', analyticsSchema);

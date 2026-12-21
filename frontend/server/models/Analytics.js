@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] Analytics.js
 const mongoose = require('mongoose');
 
 const analyticsSchema = new mongoose.Schema({

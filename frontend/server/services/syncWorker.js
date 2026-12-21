@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] syncWorker.js
+// [Commity Phase 2: Implement] syncWorker.js
 const cron = require('node-cron');
 const User = require('../models/User');
 const UserService = require('./userService');
@@ -89,12 +89,12 @@ class SyncWorker {
       const durationSec = Math.round((Date.now() - startTime) / 1000);
       logger.info(`✅ SyncWorker cycle finished in ${durationSec}s: ${updatedCount} updated, ${errorCount} errors`);
 
-      // Synchronize authoritative committers.top rankings for Pakistan
+      // Synchronize authoritative rankings for Pakistan using Commity's native GitHub engine
       try {
-        const CommittersService = require('./committersService');
-        await CommittersService.syncRegion('Pakistan');
+        const GitHubRankingService = require('./githubRankingService');
+        await GitHubRankingService.recalculateAllRegionalRanks('Pakistan');
       } catch (rankingErr) {
-        logger.warn(`Committers.top sync warning: ${rankingErr.message}`);
+        logger.warn(`Commity native ranking sync warning: ${rankingErr.message}`);
       }
 
       // Run automated geographic discovery for active developers across key regions

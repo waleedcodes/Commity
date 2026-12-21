@@ -30,3 +30,35 @@ export default function TopDevelopersSection({ developers, isLoading }) {
                 </div>
                 <div className="h-10 rounded bg-secondary" />
               </div>
+            ))
+          : developers.slice(0, 3).map((dev, idx) => {
+              const handle = dev.username || dev.login;
+              const contribs = dev.totalContributions ?? dev.contributions ?? 0;
+              return (
+                <Link
+                  key={handle}
+                  href={`/profile/${handle}`}
+                  className="group rounded-lg border border-border bg-card p-5 hover:border-ring transition-colors flex flex-col justify-between gap-5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={dev.avatarUrl || dev.avatar || `https://github.com/${handle}.png?size=96`}
+                        alt={handle}
+                        className="h-10 w-10 rounded-full object-cover border border-border bg-secondary shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-foreground truncate group-hover:underline underline-offset-4">
+                          {dev.name || handle}
+                        </div>
+                        <div className="text-xs font-mono text-muted-foreground truncate">
+                          @{handle}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                      #{String(idx + 1).padStart(2, '0')}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-4 border-t border-border">

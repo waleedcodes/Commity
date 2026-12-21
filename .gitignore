@@ -1,4 +1,4 @@
-# [Phase 1: Rules Audit] .gitignore
+# [Phase 2: Updated Ignores] .gitignore
 # OS Files
 .DS_Store
 Thumbs.db
@@ -12,8 +12,15 @@ backend/node_modules/
 frontend/.next/
 frontend/out/
 
-# Logs
+# Tests & Coverage
+coverage/
+backend/coverage/
+frontend/coverage/
+
+# Logs & temp
 *.log
+*.tmp
+*.bak
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -29,12 +36,13 @@ backend/logs/
 frontend/.env.local
 backend/.env
 
-# Do not ignore example env files
+# Keep example env files
 !.env.example
 !frontend/.env.example
 !backend/.env.example
 
-# IDE
+# IDE & local tooling
 .vscode/*
 !.vscode/extensions.json
 .idea/
+.proofcode/

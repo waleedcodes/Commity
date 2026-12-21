@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: leaderboard.js
 const express = require('express');
 const router = express.Router();
 

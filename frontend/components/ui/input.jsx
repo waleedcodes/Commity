@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: input.jsx
 import * as React from "react"
 
 import { cn } from "@/lib/utils"

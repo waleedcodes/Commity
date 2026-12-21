@@ -104,7 +104,9 @@ Object.keys(cacheConfigs).forEach(cacheType => {
   });
 });
 
-// Cache utility class
+// Cache utility class (includes single-flight deduplication to prevent stampedes)
+const inflightLoads = new Map();
+
 class CacheManager {
   
   /**
@@ -341,28 +343,42 @@ class CacheManager {
       logger.warn(`Memory cache GET error: ${memErr.message}`);
     }
 
-    // 3. Cache miss - execute function directly
-    logger.debug(`Cache MISS: ${cacheType}:${key} - executing function`);
-    const value = await fn();
-
-    // 4. Cache the result in memory and Redis (non-blocking errors)
-    if (value !== null && value !== undefined) {
-      try {
-        this.set(cacheType, key, value, ttl);
-      } catch (setErr) {
-        logger.warn(`Cache SET error ${cacheType}:${key}: ${setErr.message}`);
-      }
-
-      if (redisClient && redisClient.status === 'ready') {
-        try {
-          await redisClient.set(redisKey, JSON.stringify(value), 'EX', effectiveTtl);
-        } catch (rSetErr) {
-          logger.warn(`Redis SET failed (${rSetErr.message})`);
-        }
-      }
+    // 3. Single-flight guard: concurrent misses share one upstream call
+    if (inflightLoads.has(redisKey)) {
+      logger.debug(`Cache INFLIGHT HIT: ${redisKey}`);
+      return inflightLoads.get(redisKey);
     }
 
-    return value;
+    logger.debug(`Cache MISS: ${redisKey} - executing function`);
+    const loader = (async () => {
+      const value = await fn();
+
+      // 4. Cache the result in memory and Redis (non-blocking errors)
+      if (value !== null && value !== undefined) {
+        try {
+          this.set(cacheType, key, value, ttl);
+        } catch (setErr) {
+          logger.warn(`Cache SET error ${redisKey}: ${setErr.message}`);
+        }
+
+        if (redisClient && redisClient.status === 'ready') {
+          try {
+            await redisClient.set(redisKey, JSON.stringify(value), 'EX', effectiveTtl);
+          } catch (rSetErr) {
+            logger.warn(`Redis SET failed (${rSetErr.message})`);
+          }
+        }
+      }
+
+      return value;
+    })();
+
+    inflightLoads.set(redisKey, loader);
+    try {
+      return await loader;
+    } finally {
+      inflightLoads.delete(redisKey);
+    }
   }
   
   /**

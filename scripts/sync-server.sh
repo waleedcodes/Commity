@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Single-source sync: copy shared domain logic from backend/src -> frontend/server
+# Preserves serverless-specific frontend/server files (adapter.js, config/database.js, utils/logger.js)
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"

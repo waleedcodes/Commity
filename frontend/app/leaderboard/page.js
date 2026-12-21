@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] page.js
 'use client';
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';

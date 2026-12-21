@@ -1,10 +1,13 @@
-// [Commity Phase 1: Prepare] userService.js
+// [Commity Phase 2: Implement] userService.js
 const User = require('../models/User');
 const Analytics = require('../models/Analytics');
 const logger = require('../utils/logger');
 const Helpers = require('../utils/helpers');
 const CommittersService = require('./committersService');
 const { ErrorFactory } = require('../middleware/errorHandler');
+
+// Share concurrent GitHub syncs for the same username to avoid rate-limit waste and E11000 races
+const inflightSyncs = new Map();
 
 class UserService {
   
@@ -15,17 +18,29 @@ class UserService {
    */
   async createOrUpdateUser(userData) {
     try {
-      // Auto-enrich with authoritative committers.top ranks if location is detected
-      if (userData.username && userData.location && !userData.countryRankAll) {
+      // Auto-enrich with authoritative regional ranks using Commity native engine
+      const GitHubRankingService = require('./githubRankingService');
+      if (GitHubRankingService.isSpamAnomaly(userData)) {
+        userData.dataQuality = 'unverified';
+        userData.countryRankAll = null;
+        userData.countryRankPublic = null;
+        userData.countryRankCommits = null;
+        userData.countryRank = null;
+      } else if (userData.username && userData.location) {
         try {
           const countryName = Helpers.normalizeCountry(userData.location);
           if (countryName) {
-            const official = await CommittersService.getUserRanks(userData.username, countryName);
+            const official = await GitHubRankingService.calculateUserRanks(userData, countryName);
             if (official && official.isRanked) {
               userData.countryRankAll = official.countryRankAll;
               userData.countryRankPublic = official.countryRankPublic;
               userData.countryRankCommits = official.countryRankCommits;
               userData.countryRank = official.countryRank;
+            } else if (official && official.isRanked === false) {
+              userData.countryRankAll = null;
+              userData.countryRankPublic = null;
+              userData.countryRankCommits = null;
+              userData.countryRank = null;
             }
           }
         } catch (e) {
@@ -41,6 +56,13 @@ class UserService {
       });
 
       if (existingUser) {
+        // Preserve authoritative regional ranks ONLY if rank check wasn't explicitly resolved as unranked
+        if (userData.countryRankAll === undefined && existingUser.countryRankAll) {
+          userData.countryRankAll = existingUser.countryRankAll;
+          userData.countryRankPublic = existingUser.countryRankPublic;
+          userData.countryRankCommits = existingUser.countryRankCommits;
+          userData.countryRank = existingUser.countryRank;
+        }
         // Update existing user
         Object.assign(existingUser, userData);
         existingUser.lastFetchedAt = new Date();
@@ -60,6 +82,32 @@ class UserService {
         return newUser;
       }
     } catch (error) {
+      // Handle concurrent insert race condition (E11000 on githubId/username) gracefully
+      if (error && error.code === 11000) {
+        try {
+          const racedUser = await User.findOne({
+            $or: [
+              ...(userData.githubId ? [{ githubId: userData.githubId }] : []),
+              ...(userData.username ? [{ username: String(userData.username).toLowerCase() }] : []),
+            ],
+          });
+          if (racedUser) {
+            if (userData.countryRankAll === undefined && racedUser.countryRankAll) {
+              userData.countryRankAll = racedUser.countryRankAll;
+              userData.countryRankPublic = racedUser.countryRankPublic;
+              userData.countryRankCommits = racedUser.countryRankCommits;
+              userData.countryRank = racedUser.countryRank;
+            }
+            Object.assign(racedUser, userData);
+            racedUser.lastFetchedAt = new Date();
+            await racedUser.save();
+            logger.info(`Resolved concurrent save for user: ${userData.username}`);
+            return racedUser;
+          }
+        } catch (retryErr) {
+          logger.error(`Retry after E11000 failed for ${userData.username}:`, retryErr.message);
+        }
+      }
       logger.error(`Error creating/updating user ${userData.username}:`, error.message);
       throw ErrorFactory.database(`Failed to save user data: ${error.message}`);
     }
@@ -394,59 +442,75 @@ class UserService {
    * @returns {Promise<User>}
    */
   async syncUserProfile(username, force = false) {
-    const existingUser = await User.findByUsername(username);
-    if (existingUser && !force && this.isRecentlyUpdated(existingUser)) {
-      logger.info(`Serving smooth database snapshot for @${username} (last synced ${Math.round((Date.now() - existingUser.lastFetchedAt.getTime()) / (1000 * 60 * 60 * 24))}d ago)`);
-      return existingUser;
+    const normalized = String(username || '').toLowerCase().trim();
+    const lockKey = `${normalized}:${force ? 'force' : 'normal'}`;
+
+    if (inflightSyncs.has(lockKey)) {
+      return inflightSyncs.get(lockKey);
     }
 
-    const GitHubService = require('./githubService');
-    const githubService = new GitHubService();
+    const work = (async () => {
+      const existingUser = await User.findByUsername(normalized);
+      if (existingUser && !force && this.isRecentlyUpdated(existingUser)) {
+        logger.info(`Serving smooth database snapshot for @${normalized} (last synced ${Math.round((Date.now() - existingUser.lastFetchedAt.getTime()) / (1000 * 60 * 60 * 24))}d ago)`);
+        return existingUser;
+      }
 
-    const profile = await githubService.getUserProfile(username);
-    const isOrg = profile.type === 'Organization' || profile.accountType === 'Organization';
+      const GitHubService = require('./githubService');
+      const githubService = new GitHubService();
 
-    const [contributions, languages] = await Promise.all([
-      isOrg ? Promise.resolve(null) : githubService.getUserContributions(username).catch(err => {
-        logger.warn(`Failed to fetch contributions for ${username}: ${err.message}`);
-        return null;
-      }),
-      githubService.getUserLanguages(username).catch(err => {
-        logger.warn(`Failed to fetch languages for ${username}: ${err.message}`);
-        return null;
-      }),
-    ]);
+      const profile = await githubService.getUserProfile(normalized);
+      const isOrg = profile.type === 'Organization' || profile.accountType === 'Organization';
 
-    const userData = {
-      ...profile,
-      accountType: isOrg ? 'Organization' : 'User',
-      ...(contributions && {
-        totalContributions: contributions.totalContributions || 0,
-        publicContributions: contributions.publicContributions || contributions.totalContributions || 0,
-        privateContributions: contributions.privateContributions || 0,
-        totalCommits: contributions.totalCommits || 0,
-        totalPullRequests: contributions.totalPullRequests || 0,
-        totalIssues: contributions.totalIssues || 0,
-        totalReviews: contributions.totalReviews || 0,
-        contributionStreak: contributions.contributionStreak || 0,
-        longestStreak: contributions.longestStreak || 0,
-        contributionCalendar: contributions.contributionCalendar || [],
-      }),
-      ...(languages && { 
-        topLanguages: languages.slice(0, 10).map(lang => ({
-          name: lang.name,
-          percentage: lang.percentage,
-          bytes: lang.bytes,
-          color: lang.color || '#f1c40f'
-        }))
-      }),
-      lastFetchedAt: new Date(),
-      lastAnalyticsUpdate: new Date()
-    };
+      const [contributions, languages] = await Promise.all([
+        isOrg ? Promise.resolve(null) : githubService.getUserContributions(normalized, force).catch(err => {
+          logger.warn(`Failed to fetch contributions for ${normalized}: ${err.message}`);
+          return null;
+        }),
+        githubService.getUserLanguages(normalized).catch(err => {
+          logger.warn(`Failed to fetch languages for ${normalized}: ${err.message}`);
+          return null;
+        }),
+      ]);
 
-    const user = await this.createOrUpdateUser(userData);
-    await user.updateRank('totalContributions');
-    return user;
+      const userData = {
+        ...profile,
+        accountType: isOrg ? 'Organization' : 'User',
+        ...(contributions && {
+          totalContributions: contributions.totalContributions || 0,
+          publicContributions: contributions.publicContributions || contributions.totalContributions || 0,
+          privateContributions: contributions.privateContributions || 0,
+          totalCommits: contributions.totalCommits || 0,
+          totalPullRequests: contributions.totalPullRequests || 0,
+          totalIssues: contributions.totalIssues || 0,
+          totalReviews: contributions.totalReviews || 0,
+          contributionStreak: contributions.contributionStreak || 0,
+          longestStreak: contributions.longestStreak || 0,
+          contributionCalendar: contributions.contributionCalendar || [],
+        }),
+        ...(languages && { 
+          topLanguages: languages.slice(0, 10).map(lang => ({
+            name: lang.name,
+            percentage: lang.percentage,
+            bytes: lang.bytes,
+            color: lang.color || '#f1c40f'
+          }))
+        }),
+        lastFetchedAt: new Date(),
+        lastAnalyticsUpdate: new Date()
+      };
+
+      const user = await this.createOrUpdateUser(userData);
+      await user.updateRank('totalContributions', force);
+      return user;
+    })();
+
+    inflightSyncs.set(lockKey, work);
+    try {
+      return await work;
+    } finally {
+      inflightSyncs.delete(lockKey);
+    }
   }
 
   /**

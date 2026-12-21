@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] leaderboard.js
 const express = require('express');
 const router = express.Router();
 

@@ -95,7 +95,8 @@ export const useUser = (username) => {
     error,
     refetch: fetchUser,
     refreshUser,
-    updateUser
+    updateUser,
+    setUser
   };
 };
 

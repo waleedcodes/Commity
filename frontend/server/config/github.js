@@ -9,53 +9,109 @@ const isTokenPlaceholder = (token) => {
          token.trim() === '';
 };
 
-// GitHub API configuration
+const getTokenPool = () => {
+  const pool = [];
+  if (process.env.GITHUB_TOKENS) {
+    process.env.GITHUB_TOKENS.split(',')
+      .map((t) => t.trim())
+      .filter((t) => !isTokenPlaceholder(t))
+      .forEach((t) => pool.push(t));
+  }
+  if (pool.length === 0 && !isTokenPlaceholder(process.env.GITHUB_TOKEN)) {
+    pool.push(process.env.GITHUB_TOKEN.trim());
+  }
+  return pool;
+};
+
+let tokenCursor = 0;
+const octokitPool = new Map();
+const graphqlPool = new Map();
+
+// Lightweight semaphore to prevent GitHub abuse-limit bursts during traffic spikes
+const MAX_CONCURRENT = Math.max(1, parseInt(process.env.GITHUB_MAX_CONCURRENCY, 10) || 8);
+let activeSlots = 0;
+const waitQueue = [];
+
+const withGitHubSlot = async (fn) => {
+  if (activeSlots >= MAX_CONCURRENT) {
+    await new Promise((resolve) => waitQueue.push(resolve));
+  }
+  activeSlots += 1;
+  try {
+    return await fn();
+  } finally {
+    activeSlots -= 1;
+    const next = waitQueue.shift();
+    if (next) next();
+  }
+};
+
+const pickToken = () => {
+  const pool = getTokenPool();
+  if (pool.length === 0) return null;
+  const token = pool[tokenCursor % pool.length];
+  tokenCursor = (tokenCursor + 1) % pool.length;
+  return token;
+};
+
+// GitHub API configuration (cached per token + round-robin rotation)
 const createGitHubClient = () => {
-  const auth = process.env.GITHUB_TOKEN;
-  const isPlaceholder = isTokenPlaceholder(auth);
-  
-  if (isPlaceholder) {
+  const auth = pickToken();
+  const cacheKey = auth || '__anon__';
+  if (octokitPool.has(cacheKey)) {
+    return octokitPool.get(cacheKey);
+  }
+
+  if (!auth) {
     logger.warn('Valid GITHUB_TOKEN not provided. Using unauthenticated GitHub client.');
   }
 
   const clientOptions = {
-    userAgent: 'GitHub-Analytics-Tool/1.0.0',
+    userAgent: 'Commity-Analytics/2.0',
     timeZone: 'UTC',
+    request: { timeout: 10000 },
     throttle: {
-      onRateLimit: (retryAfter, options, octokit) => {
-        logger.warn(`Rate limit exceeded. Retrying after ${retryAfter} seconds for ${options.method} ${options.url}`);
+      onRateLimit: (retryAfter, options) => {
+        logger.warn(`Rate limit exceeded. Retrying after ${retryAfter}s for ${options.method} ${options.url}`);
         return true;
       },
-      onAbuseLimit: (retryAfter, options, octokit) => {
+      onAbuseLimit: (retryAfter, options) => {
         logger.error(`Abuse detection triggered for ${options.method} ${options.url}`);
         return false;
       },
     },
   };
 
-  if (!isPlaceholder) {
+  if (auth) {
     clientOptions.auth = auth;
   }
 
-  return new Octokit(clientOptions);
+  const client = new Octokit(clientOptions);
+  octokitPool.set(cacheKey, client);
+  return client;
 };
 
-// GraphQL client for complex queries
+// GraphQL client for complex queries (cached per token + round-robin rotation)
 const createGraphQLClient = () => {
-  const auth = process.env.GITHUB_TOKEN;
-  const isPlaceholder = isTokenPlaceholder(auth);
-  
-  if (isPlaceholder) {
+  const auth = pickToken();
+  if (!auth) {
     return async () => {
       throw new Error('GraphQL requires a valid GITHUB_TOKEN');
     };
   }
 
-  return graphql.defaults({
+  if (graphqlPool.has(auth)) {
+    return graphqlPool.get(auth);
+  }
+
+  const client = graphql.defaults({
     headers: {
       authorization: `token ${auth}`,
+      'user-agent': 'Commity-Analytics/2.0',
     },
   });
+  graphqlPool.set(auth, client);
+  return client;
 };
 
 // GitHub API endpoints and configurations
@@ -122,6 +178,8 @@ const getRateLimit = async () => {
 module.exports = {
   createGitHubClient,
   createGraphQLClient,
+  getTokenPool,
+  withGitHubSlot,
   GITHUB_CONFIG,
   verifyGitHubToken,
   getRateLimit,

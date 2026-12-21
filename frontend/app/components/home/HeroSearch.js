@@ -72,3 +72,41 @@ export default function HeroSearch({ stats, isLoading }) {
             </div>
             <button
               type="submit"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity shrink-0 cursor-pointer"
+            >
+              <span>Inspect</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+            <span>Try:</span>
+            {SAMPLE_HANDLES.map((handle) => (
+              <Link
+                key={handle}
+                href={`/profile/${handle}`}
+                className="font-mono text-foreground/80 hover:text-foreground underline decoration-border hover:decoration-foreground underline-offset-4 transition-colors"
+              >
+                @{handle}
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {/* Hairline metric strip */}
+        <div className="mt-14 grid grid-cols-2 md:grid-cols-4 border border-border rounded-lg bg-card divide-y md:divide-y-0 md:divide-x divide-border overflow-hidden">
+          {metrics.map((m) => (
+            <div key={m.label} className="px-4 py-4 flex flex-col gap-1">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                {m.label}
+              </span>
+              <span className="font-mono text-lg sm:text-xl font-semibold tabular-nums text-foreground">
+                {m.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

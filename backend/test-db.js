@@ -1,1 +1,1 @@
-// [Deprecated] Scheduled for removal: test-db.js
+// [Removed] Cleared legacy contents before deletion: test-db.js

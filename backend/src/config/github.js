@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] github.js
 const { Octokit } = require('@octokit/rest');
 const { graphql } = require('@octokit/graphql');
 const logger = require('../utils/logger');

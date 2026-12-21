@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] Analytics.js
+// [Commity Phase 2: Implement] Analytics.js
 const mongoose = require('mongoose');
 
 const analyticsSchema = new mongoose.Schema({
@@ -434,7 +434,7 @@ analyticsSchema.methods.updateAverages = function() {
 };
 
 // Pre-save middleware
-analyticsSchema.pre('save', function(next) {
+analyticsSchema.pre('save', function() {
   // Synchronize usernames
   if (!this.githubUsername && this.username) {
     this.githubUsername = this.username;
@@ -479,8 +479,6 @@ analyticsSchema.pre('save', function(next) {
   // Update performance metrics
   this.calculatePerformanceScore();
   this.updateAverages();
-  
-  next();
 });
 
-module.exports = mongoose.models.Analytics || mongoose.model('Analytics', analyticsSchema);
+module.exports = mongoose.model('Analytics', analyticsSchema);

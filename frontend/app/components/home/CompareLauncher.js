@@ -25,3 +25,30 @@ export default function CompareLauncher() {
     }
   };
 
+  return (
+    <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-t border-border space-y-6">
+      <SectionHeader
+        kicker="Comparison"
+        title="Compare two engineers"
+        description="Analyze contribution volume, public/private split, followers, repositories, and language overlap side-by-side."
+      />
+
+      <div className="rounded-lg border border-border bg-card p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-7 gap-3 items-center">
+          <input
+            type="text"
+            value={userA}
+            onChange={(e) => setUserA(e.target.value)}
+            placeholder="First username"
+            aria-label="First GitHub username"
+            className="sm:col-span-3 h-10 px-3 rounded-md border border-border bg-background text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+          />
+          <input
+            type="text"
+            value={userB}
+            onChange={(e) => setUserB(e.target.value)}
+            placeholder="Second username"
+            aria-label="Second GitHub username"
+            className="sm:col-span-3 h-10 px-3 rounded-md border border-border bg-background text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+          />
+          <button

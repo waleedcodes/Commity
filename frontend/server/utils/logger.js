@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] logger.js
 const isDev = process.env.NODE_ENV !== 'production';
 
 const formatMessage = (level, message, meta) => {

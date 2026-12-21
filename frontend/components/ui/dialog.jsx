@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: dialog.jsx
 "use client"
 
 import * as React from "react"

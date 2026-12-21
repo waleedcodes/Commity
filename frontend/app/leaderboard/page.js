@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] page.js
 'use client';
 
 import { useState, useMemo, Suspense } from 'react';

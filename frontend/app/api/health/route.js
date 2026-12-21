@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] route.js
 import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 

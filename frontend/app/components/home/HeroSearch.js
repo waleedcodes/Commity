@@ -35,3 +35,40 @@ export default function HeroSearch({ stats, isLoading }) {
     },
     {
       label: 'Ranking threshold',
+      value: '70+ followers',
+    },
+  ];
+
+  return (
+    <section className="relative border-b border-border overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 bg-hairline-grid opacity-30 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)]" />
+
+      <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-16 sm:pt-24 sm:pb-20">
+        <div className="max-w-2xl space-y-6">
+          <div className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-mono text-muted-foreground">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span>GitHub GraphQL · Anti-spam regional rankings</span>
+          </div>
+
+          <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-foreground leading-[1.08]">
+            Developer activity, verified directly from GitHub.
+          </h1>
+
+          <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl">
+            Inspect 365-day public and private contribution breakdowns, compare engineers side-by-side, and browse ranked regional cohorts filtered against automated commit spam.
+          </p>
+
+          <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2 max-w-lg pt-1">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="GitHub username (e.g. waleedcodes)"
+                aria-label="GitHub username"
+                className="w-full h-10 pl-9 pr-3 rounded-md border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-ring"
+              />
+            </div>
+            <button
+              type="submit"

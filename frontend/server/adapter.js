@@ -1,29 +1,77 @@
-// [Commity Phase 1: Prepare] adapter.js
+// [Commity Phase 2: Implement] adapter.js
 import { NextResponse } from 'next/server';
 const connectDB = require('./config/database');
 const logger = require('./utils/logger');
 
+function normalizeError(err) {
+  if (!err) {
+    return { statusCode: 500, type: 'SERVER_ERROR', message: 'Internal Server Error' };
+  }
+
+  if (err.name === 'CastError') {
+    return { statusCode: 400, type: 'VALIDATION_ERROR', message: 'Invalid resource ID format' };
+  }
+
+  if (err.code === 11000) {
+    const field = err.keyValue ? Object.keys(err.keyValue)[0] : 'Resource';
+    return { statusCode: 409, type: 'VALIDATION_ERROR', message: `${field} already exists` };
+  }
+
+  if (err.name === 'ValidationError' && err.errors) {
+    const message = Object.values(err.errors).map((v) => v.message).join(', ');
+    return { statusCode: 400, type: 'VALIDATION_ERROR', message };
+  }
+
+  if (err.status === 429 || err.message?.toLowerCase().includes('rate limit')) {
+    return {
+      statusCode: 429,
+      type: 'RATE_LIMIT_ERROR',
+      message: 'Rate limit exceeded. Please try again later.',
+    };
+  }
+
+  if (err.name === 'HttpError' && err.status) {
+    const mapped =
+      err.status === 404 ? 404 : err.status === 403 ? 403 : err.status === 401 ? 401 : 502;
+    return {
+      statusCode: mapped,
+      type: 'GITHUB_API_ERROR',
+      message: err.message || 'GitHub API request failed',
+    };
+  }
+
+  return {
+    statusCode: err.statusCode || 500,
+    type: err.type || 'SERVER_ERROR',
+    message: err.message || 'Internal Server Error',
+  };
+}
+
 /**
- * Adapter that executes Express-style controller functions within Next.js App Router
- * @param {Function} handler - Express controller function (req, res, next)
- * @param {Request} request - Next.js Request object
- * @param {Object} context - Route context containing params
+ * Adapter that executes Express-style controller functions within Next.js App Router.
  */
 export async function handleRequest(handler, request, context = {}) {
+  const startedAt = Date.now();
+  const url = new URL(request.url);
+
   try {
     await connectDB();
   } catch (dbError) {
-    logger.error('Database connection failed in route handler:', dbError.message);
+    logger.error(`[DB] Connection failed for ${url.pathname}: ${dbError.message}`);
     return NextResponse.json(
-      { success: false, error: { message: 'Database connection failed', details: dbError.message } },
+      {
+        success: false,
+        error: {
+          message: 'Database temporarily unavailable',
+          type: 'DATABASE_ERROR',
+        },
+      },
       { status: 503 }
     );
   }
 
-  const url = new URL(request.url);
   const query = Object.fromEntries(url.searchParams.entries());
-  
-  // In Next.js 15, context.params may be a Promise
+
   let params = {};
   if (context && context.params) {
     params = typeof context.params.then === 'function' ? await context.params : context.params;
@@ -37,10 +85,12 @@ export async function handleRequest(handler, request, context = {}) {
         body = await request.json();
       } else {
         const text = await request.text();
-        try {
-          body = JSON.parse(text);
-        } catch {
-          body = text;
+        if (text) {
+          try {
+            body = JSON.parse(text);
+          } catch {
+            body = text;
+          }
         }
       }
     } catch {
@@ -60,7 +110,7 @@ export async function handleRequest(handler, request, context = {}) {
     params,
     body,
     headers: Object.fromEntries(request.headers.entries()),
-    ip: request.headers.get('x-forwarded-for') || '127.0.0.1',
+    ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1',
     get(headerName) {
       return request.headers.get(headerName);
     },
@@ -72,59 +122,70 @@ export async function handleRequest(handler, request, context = {}) {
       return res;
     },
     setHeader(name, value) {
-      headers.set(name, value);
+      if (value !== undefined && value !== null) {
+        headers.set(name, String(value));
+      }
       return res;
     },
     header(name, value) {
-      headers.set(name, value);
+      if (value !== undefined && value !== null) {
+        headers.set(name, String(value));
+      }
       return res;
+    },
+    getHeader(name) {
+      return headers.get(name);
     },
   };
 
   return new Promise((resolve) => {
     let resolved = false;
 
-    const safeResolve = (response) => {
-      if (!resolved) {
-        resolved = true;
-        resolve(response);
-      }
+    const finalize = (response) => {
+      if (resolved) return;
+      resolved = true;
+      const durationMs = Date.now() - startedAt;
+      response.headers.set('X-Response-Time', `${durationMs}ms`);
+      resolve(response);
     };
 
     const next = (err) => {
       if (err) {
-        logger.error(`Error in route ${url.pathname}:`, err.message || err);
-        const code = err.statusCode || 500;
-        safeResolve(
+        const normalized = normalizeError(err);
+        logger.error(`[API] ${request.method} ${url.pathname} -> ${normalized.statusCode}: ${normalized.message}`);
+        finalize(
           NextResponse.json(
             {
               success: false,
               error: {
-                message: err.message || 'Internal Server Error',
-                type: err.type || 'SERVER_ERROR',
+                message: normalized.message,
+                type: normalized.type,
               },
             },
-            { status: code }
+            { status: normalized.statusCode, headers }
           )
         );
       } else {
-        safeResolve(NextResponse.json({ success: true }, { status: statusCode, headers }));
+        finalize(NextResponse.json({ success: true }, { status: statusCode, headers }));
       }
     };
 
     res.json = (data) => {
-      headers.set('Content-Type', 'application/json');
-      safeResolve(new NextResponse(JSON.stringify(data), { status: statusCode, headers }));
+      headers.set('Content-Type', 'application/json; charset=utf-8');
+      if (request.method === 'GET' && statusCode === 200 && !headers.has('Cache-Control')) {
+        headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
+      }
+      finalize(new NextResponse(JSON.stringify(data), { status: statusCode, headers }));
       return res;
     };
 
     res.send = (data) => {
-      safeResolve(new NextResponse(data, { status: statusCode, headers }));
+      finalize(new NextResponse(data, { status: statusCode, headers }));
       return res;
     };
 
     res.end = () => {
-      safeResolve(new NextResponse(null, { status: statusCode, headers }));
+      finalize(new NextResponse(null, { status: statusCode, headers }));
       return res;
     };
 

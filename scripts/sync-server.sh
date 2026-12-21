@@ -11,3 +11,10 @@ for dir in controllers middleware models services; do
   mkdir -p "$DEST/$dir"
   cp -f "$SRC/$dir/"*.js "$DEST/$dir/"
 done
+
+cp -f "$SRC/config/constants.js" "$DEST/config/constants.js"
+cp -f "$SRC/config/github.js" "$DEST/config/github.js"
+cp -f "$SRC/utils/cache.js" "$DEST/utils/cache.js"
+cp -f "$SRC/utils/helpers.js" "$DEST/utils/helpers.js"
+
+echo "Synced backend/src -> frontend/server"

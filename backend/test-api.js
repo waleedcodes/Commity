@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: test-api.js
 require('dotenv').config();
 const app = require('./src/index');
 const request = require('supertest');

@@ -63,3 +63,36 @@ export default function BadgeGenerator() {
                   format === opt
                     ? 'bg-primary text-primary-foreground'
                     : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-md border border-border bg-background px-4 py-6 flex items-center justify-center">
+          <img
+            src={badgeUrl}
+            alt={`Commity badge for ${cleanUser}`}
+            className="h-7"
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap px-3 py-2 rounded-md border border-border bg-secondary/40 font-mono text-xs text-foreground">
+            {snippet}
+          </code>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-border bg-card hover:bg-secondary text-xs font-medium text-foreground shrink-0 transition-colors cursor-pointer"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}

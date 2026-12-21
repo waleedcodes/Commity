@@ -52,3 +52,31 @@ export default function CompareLauncher() {
             className="sm:col-span-3 h-10 px-3 rounded-md border border-border bg-background text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
           />
           <button
+            type="submit"
+            className="sm:col-span-1 inline-flex items-center justify-center gap-1 h-10 px-4 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            <span>Compare</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </form>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">Presets:</span>
+          {PRESET_PAIRS.map((pair) => (
+            <button
+              key={pair.label}
+              type="button"
+              onClick={() => {
+                setUserA(pair.u1);
+                setUserB(pair.u2);
+              }}
+              className="px-2 py-1 rounded border border-border bg-secondary/50 hover:bg-secondary font-mono text-[11px] text-foreground transition-colors cursor-pointer"
+            >
+              {pair.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

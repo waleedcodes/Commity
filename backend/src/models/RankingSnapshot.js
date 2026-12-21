@@ -5,6 +5,9 @@ const rankedUserSchema = new mongoose.Schema({
     type: Number,
     required: true,
   },
+  countryRankAll: Number,
+  countryRankPublic: Number,
+  countryRankCommits: Number,
   username: {
     type: String,
     required: true,

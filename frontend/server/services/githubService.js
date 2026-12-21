@@ -1,4 +1,4 @@
-const { createGitHubClient, createGraphQLClient, GITHUB_CONFIG } = require('../config/github');
+const { createGitHubClient, createGraphQLClient, withGitHubSlot, GITHUB_CONFIG } = require('../config/github');
 const logger = require('../utils/logger');
 const CacheManager = require('../utils/cache');
 const Helpers = require('../utils/helpers');
@@ -25,9 +25,11 @@ class GitHubService {
       async () => {
         try {
           logger.info(`Fetching GitHub profile for: ${username}`);
-          const { data } = await this.octokit.rest.users.getByUsername({
-            username,
-          });
+          const { data } = await withGitHubSlot(() =>
+            this.octokit.rest.users.getByUsername({
+              username,
+            })
+          );
 
           const profile = {
             githubId: data.id,
@@ -89,7 +91,7 @@ class GitHubService {
             page: options.page || 1,
           };
 
-          const { data } = await this.octokit.rest.repos.listForUser(params);
+          const { data } = await withGitHubSlot(() => this.octokit.rest.repos.listForUser(params));
 
           const repositories = data.map(repo => ({
             name: repo.name,
@@ -192,8 +194,11 @@ class GitHubService {
    * @param {string} username - GitHub username
    * @returns {Promise<object>} Contribution data
    */
-  async getUserContributions(username) {
+  async getUserContributions(username, forceRefresh = false) {
     const cacheKey = CacheManager.generateKey('user_contributions', username);
+    if (forceRefresh) {
+      CacheManager.del(CACHE_KEYS.USER_PROFILE, cacheKey);
+    }
     
     return await CacheManager.getOrSet(
       CACHE_KEYS.USER_PROFILE,
@@ -237,14 +242,16 @@ class GitHubService {
             }
           `;
 
-          const { user } = await this.graphql(query, { username });
+          const { user } = await withGitHubSlot(() => this.graphql(query, { username }));
 
           if (!user) {
             throw ErrorFactory.notFound(`GitHub user '${username}' not found`);
           }
 
-          const publicContribs = user.contributionsCollection.contributionCalendar?.totalContributions || 0;
+          const totalCalendar = user.contributionsCollection.contributionCalendar?.totalContributions || 0;
           const privateContribs = user.contributionsCollection.restrictedContributionsCount || 0;
+          const publicContribs = Math.max(0, totalCalendar - privateContribs);
+          const totalContributions = totalCalendar;
 
             const calendarDays = user.contributionsCollection.contributionCalendar.weeks
               .flatMap(week => week.contributionDays)
@@ -283,7 +290,7 @@ class GitHubService {
             }
 
             const contributionsData = {
-              totalContributions: publicContribs + privateContribs,
+              totalContributions,
               publicContributions: publicContribs,
               privateContributions: privateContribs,
               totalCommits: user.contributionsCollection.totalCommitContributions || 0,
@@ -362,22 +369,15 @@ class GitHubService {
           const languageStats = {};
           let totalBytes = 0;
 
-          // Fetch top 12 repositories concurrently to optimize speed and stay within rate limits
-          const topRepos = (repositories || []).slice(0, 12);
-          const langResults = await Promise.all(
-            topRepos.map(repo => 
-              this.octokit.rest.repos.listLanguages({
-                owner: username,
-                repo: repo.name,
-              }).then(res => res.data).catch(() => ({}))
-            )
-          );
+          // Compute language share directly from repository metadata (0 extra REST calls vs 12/user)
+          // Prefer non-fork repositories so forked code doesn't skew the developer's primary stack.
+          const ownRepos = (repositories || []).filter((r) => !r.fork && r.language);
+          const sourceRepos = ownRepos.length > 0 ? ownRepos : (repositories || []).filter((r) => r.language);
 
-          for (const languages of langResults) {
-            Object.entries(languages).forEach(([language, bytes]) => {
-              languageStats[language] = (languageStats[language] || 0) + bytes;
-              totalBytes += bytes;
-            });
+          for (const repo of sourceRepos) {
+            const weight = Math.max(1, (repo.size || 1) * 1024);
+            languageStats[repo.language] = (languageStats[repo.language] || 0) + weight;
+            totalBytes += weight;
           }
 
           // Convert to percentage-based statistics
@@ -390,13 +390,13 @@ class GitHubService {
             }))
             .sort((a, b) => b.bytes - a.bytes);
 
-          logger.info(`Successfully calculated language statistics for: ${username}`);
+          logger.info(`Successfully calculated language statistics for: ${username} (from ${sourceRepos.length} repos, 0 extra calls)`);
           return languageArray;
         } catch (error) {
           throw ErrorFactory.githubAPI(`Failed to fetch language statistics: ${error.message}`);
         }
       },
-      30 * 60 // 30 minutes cache
+      60 * 60 // 1 hour cache
     );
   }
 

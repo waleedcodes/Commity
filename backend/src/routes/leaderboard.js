@@ -126,7 +126,7 @@ router.get('/user/:username/rank',
 
 /**
  * @route   POST /api/leaderboard/sync-region
- * @desc    Force sync regional ranks from committers.top official data
+ * @desc    Force recalculate regional ranks using Commity native engine
  * @access  Public
  */
 router.post('/sync-region',

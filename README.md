@@ -4,7 +4,7 @@
 
 ### The Ultimate GitHub Contributor Analytics, Leaderboards & Developer Wrapped Platform
 
-A high-performance open-source platform tracking, ranking, and celebrating GitHub developers worldwide. Built on the authoritative **committers.top weekly snapshot architecture** and **GitHub GraphQL 365-day contributionsCollection**, Commity provides zero-latency rankings, developer retrospectives, head-to-head duels, and embeddable README badges.
+A high-performance open-source platform tracking, ranking, and celebrating GitHub developers worldwide. Built on Commity's **native GitHub ranking engine** and **GitHub GraphQL 365-day contributionsCollection**, Commity provides zero-latency rankings, developer retrospectives, head-to-head duels, and embeddable README badges.
 
 [![Next.js](https://img.shields.io/badge/Next.js-15.5.4-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
 [![Turbopack](https://img.shields.io/badge/Turbopack-enabled-blueviolet?style=for-the-badge&logo=vercel)](https://turbo.build/)
@@ -39,7 +39,7 @@ A high-performance open-source platform tracking, ranking, and celebrating GitHu
 ---
 
 ### 🏆 Authoritative Leaderboard Engine (`/leaderboard`)
-- **committers.top Architecture**: Pre-computes and caches weekly snapshots in MongoDB to guarantee **0ms page load times** without exhausting GitHub API rate limits (5,000 req/hr).
+- **Commity Native Engine**: Pre-computes and caches regional developer rankings in MongoDB to guarantee **0ms page load times** without exhausting GitHub API rate limits (5,000 req/hr).
 - **Official National & Global Standings**: Displays verified national ranks across categories:
   - `All`: Public + Private Contributions (`countryRankAll`)
   - `Contributions`: Public Contributions only (`countryRankPublic`)
@@ -99,8 +99,8 @@ Commity/
 │   │   │   ├── leaderboard.js
 │   │   │   └── users.js
 │   │   ├── services/               # Business logic
-│   │   │   ├── committersService.js   # committers.top weekly snapshot sync
-│   │   │   ├── githubRankingService.js
+│   │   │   ├── committersService.js   # Regional ranking facade & bridge
+│   │   │   ├── githubRankingService.js # Commity native candidate discovery & GraphQL ranking engine
 │   │   │   ├── githubService.js       # Octokit REST & GraphQL client
 │   │   │   ├── syncWorker.js          # Scheduled Monday cron jobs
 │   │   │   └── userService.js
@@ -248,7 +248,7 @@ Base URL: `http://localhost:5001/api`
 | `GET` | `/leaderboard/featured` | Algorithmic spotlight (Worldwide, Pakistan, JavaScript, TypeScript, Python leaders) |
 | `GET` | `/leaderboard/regions` | Dynamic regional quotas, follower requirements, and developer populations |
 | `GET` | `/leaderboard/snapshots` | Historical 7-day regional snapshots |
-| `POST` | `/leaderboard/sync/regions` | Trigger on-demand sync with official committers.top rankings |
+| `POST` | `/leaderboard/sync/regions` | Trigger on-demand recalculation of regional rankings |
 
 ### 📊 Analytics API
 
@@ -270,8 +270,8 @@ Base URL: `http://localhost:5001/api`
                                             │
                                             ▼
 ┌─────────────────────────┐    ┌─────────────────────────┐    ┌─────────────────────────┐
-│     committers.top      ├───►│      Commity Core       │◄───┤    Developer Wrapped    │
-│  Official Rank Ingestion │    │  Snapshot & Sync Engine │    │    Archetype Engine     │
+│  Candidate Discovery    ├───►│      Commity Core       │◄───┤    Developer Wrapped    │
+│  GitHub Search & GraphQL │    │  Snapshot & Sync Engine │    │    Archetype Engine     │
 └─────────────────────────┘    └────────────┬────────────┘    └─────────────────────────┘
                                             │
                                             ▼
@@ -293,7 +293,7 @@ Base URL: `http://localhost:5001/api`
    - Pull requests created & merged
    - Code reviews conducted
    - Issues opened & resolved
-2. **committers.top Sync Cadence**: Synchronizes with committers.top weekly rankings every Monday at 02:00 AM UTC. Ranks are preserved as authoritative fields (`countryRankAll`, `countryRankCommits`, `countryRankPublic`).
+2. **Commity Native Ranking Engine**: Directly evaluates candidates across three authoritative categories (`countryRankAll`, `countryRankCommits`, `countryRankPublic`) using genuine 365-day GitHub GraphQL contributions. Zero dependency on external static sites.
 3. **Zero-Latency In-Memory Caching**: Redis-compatible in-memory caching layers ensure instant sub-millisecond responses for high-traffic endpoints.
 
 ---

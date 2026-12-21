@@ -25,18 +25,27 @@ class LeaderboardController {
       limit = 100,
     } = req.query;
 
+    const safePage = Math.max(1, parseInt(page, 10) || 1);
+    const safeLimit = Math.min(256, Math.max(1, parseInt(limit, 10) || 100));
+
     const cacheKey = CacheManager.generateKey(
       'leaderboard',
       `${category}_${period}_${location || 'global'}_${language || 'all'}`,
-      `${page}_${limit}`
+      `${safePage}_${safeLimit}`
     );
 
     const leaderboardData = await CacheManager.getOrSet(
       CACHE_KEYS.LEADERBOARD,
       cacheKey,
       async () => {
-        // Build query based on category (strictly individual developers)
-        const query = { isActive: true, accountType: { $ne: 'Organization' } };
+        // Build query based on category (strictly individual, non-anomalous developers)
+        const query = {
+          isActive: true,
+          accountType: { $ne: 'Organization' },
+          dataQuality: { $ne: 'unverified' },
+          totalContributions: { $lte: 200000 },
+          $nor: [{ totalCommits: { $gt: 30000 }, followers: { $lt: 200 } }],
+        };
         
         if (location) {
           query.location = { $regex: location, $options: 'i' };
@@ -128,7 +137,7 @@ class LeaderboardController {
         }
 
         // Execute query
-        const skip = (page - 1) * limit;
+        const skip = (safePage - 1) * safeLimit;
         let users;
         let totalCount;
 
@@ -158,7 +167,7 @@ class LeaderboardController {
               }
             },
             { $skip: skip },
-            { $limit: parseInt(limit) },
+            { $limit: safeLimit },
             {
               $project: {
                 contributionCalendar: 0,
@@ -179,14 +188,14 @@ class LeaderboardController {
             User.find(query)
               .sort({ [sortField]: -1, createdAt: 1 })
               .skip(skip)
-              .limit(parseInt(limit))
+              .limit(safeLimit)
               .select('-contributionCalendar -recentRepos -__v')
               .lean(),
             User.countDocuments(query)
           ]);
         }
 
-        // Add rank numbers (respect authoritative committers.top rank when filtered by country/location)
+        // Add rank numbers (respect authoritative Commity national rank when filtered by country/location)
         const rankedUsers = users.map((user, index) => {
           let officialRank = null;
           if (location) {
@@ -208,7 +217,7 @@ class LeaderboardController {
           };
         });
 
-        // Regional ecosystem scale metadata (committers.top model)
+        // Regional ecosystem scale metadata (Commity macro model)
         const REGION_ECOSYSTEM_DATA = {
           pakistan: { name: 'Pakistan', totalInRegion: 160760, minFollowers: 69, topRankedQuota: 256 },
           'united states': { name: 'United States', totalInRegion: 1903738, minFollowers: 120, topRankedQuota: 256 },
@@ -246,7 +255,7 @@ class LeaderboardController {
             ...matchedRegion,
             indexedMaintainers: totalCount,
             cadence: '7-Day Weekly Snapshots',
-            dataSource: 'GitHub GraphQL & committers.top',
+            dataSource: 'Commity Autonomous Engine (GitHub GraphQL)',
           },
         };
       },
@@ -254,8 +263,8 @@ class LeaderboardController {
     );
 
     const pagination = Helpers.generatePaginationMeta(
-      parseInt(page),
-      parseInt(limit),
+      safePage,
+      safeLimit,
       leaderboardData.totalCount
     );
 
@@ -603,7 +612,17 @@ class LeaderboardController {
     const categoryList = categories.split(',');
     const rankings = {};
 
-    const total = await User.countDocuments({ isActive: true, accountType: { $ne: 'Organization' } });
+    const GitHubRankingService = require('../services/githubRankingService');
+    const isAnomalousUser = GitHubRankingService.isSpamAnomaly(user);
+    const nonSpamFilter = {
+      isActive: true,
+      accountType: { $ne: 'Organization' },
+      dataQuality: { $ne: 'unverified' },
+      totalContributions: { $lte: 200000 },
+      $nor: [{ totalCommits: { $gt: 30000 }, followers: { $lt: 200 } }],
+    };
+
+    const total = await User.countDocuments(nonSpamFilter);
     const MIN_USERS = 5;
 
     for (const category of categoryList) {
@@ -625,10 +644,10 @@ class LeaderboardController {
           continue;
       }
 
-      if (total < MIN_USERS) {
-        // Not enough data — return stored rank instead of computing a misleading one
+      if (total < MIN_USERS || isAnomalousUser) {
+        // Not enough data or anomalous bot metrics — return unranked
         rankings[category.trim()] = {
-          rank: user.globalRank || null,
+          rank: isAnomalousUser ? null : (user.globalRank || null),
           total,
           percentile: null,
           value: user[field] || 0,
@@ -638,9 +657,8 @@ class LeaderboardController {
       }
 
       const rank = await User.countDocuments({
+        ...nonSpamFilter,
         [field]: { $gt: user[field] },
-        isActive: true,
-        accountType: { $ne: 'Organization' },
       }) + 1;
 
       const percentile = Math.round((1 - (rank - 1) / total) * 100);
@@ -656,15 +674,16 @@ class LeaderboardController {
 
     // Get user's position in location-based leaderboard if location exists
     if (user.location) {
-      // Prefer authoritative committers.top country rank when available
-      if (user.countryRankAll || user.countryRank) {
+      const storedRank = !isAnomalousUser && (user.followers || 0) >= 70
+        ? (user.countryRankAll || user.countryRank)
+        : null;
+      // Prefer authoritative Commity country rank when available
+      if (storedRank && storedRank <= 256) {
         const locationTotal = await User.countDocuments({
+          ...nonSpamFilter,
           location: { $regex: user.location, $options: 'i' },
-          isActive: true,
-          accountType: { $ne: 'Organization' },
         });
 
-        const storedRank = user.countryRankAll || user.countryRank;
         rankings.location = {
           rank: storedRank,
           total: locationTotal,
@@ -672,7 +691,7 @@ class LeaderboardController {
           value: user.totalCommits,
           category: 'location',
           locationName: user.location,
-          source: user.countryRankAll ? 'committers.top' : 'calculated',
+          source: user.countryRankAll ? 'commity_engine' : 'calculated',
         };
       } else {
         rankings.location = {
@@ -682,7 +701,7 @@ class LeaderboardController {
           value: user.totalCommits,
           category: 'location',
           locationName: user.location,
-          source: 'pending_sync',
+          source: isAnomalousUser ? 'flagged_anomalous' : 'unranked',
         };
       }
     }
@@ -927,17 +946,22 @@ class LeaderboardController {
   });
 
   /**
-   * @desc    Force sync regional ranks from committers.top official data
+   * @desc    Force recalculate regional ranks using Commity's native engine
    * @route   POST /api/leaderboard/sync-region
    * @access  Public
    */
   static syncRegionRanks = asyncHandler(async (req, res) => {
-    const { countryKey = 'pakistan', countryName = 'Pakistan' } = req.body || req.query || {};
-    const CommittersService = require('../services/committersService');
+    const { countryKey = 'pakistan', countryName = 'Pakistan', fullPipeline = false, candidateLimit = 30 } = req.body || req.query || {};
+    const GitHubRankingService = require('../services/githubRankingService');
 
-    logger.info(`[syncRegionRanks] Triggering official committers.top sync for '${countryName}'...`);
+    logger.info(`[syncRegionRanks] Triggering Commity native ranking sync for '${countryName}' (fullPipeline: ${fullPipeline})...`);
 
-    const result = await CommittersService.syncRegion(countryKey, countryName);
+    let result;
+    if (fullPipeline) {
+      result = await GitHubRankingService.generateRegionalRanking(countryName || countryKey, { candidateLimit });
+    } else {
+      result = await GitHubRankingService.recalculateAllRegionalRanks(countryName || countryKey);
+    }
 
     // Invalidate cached data so the next request returns fresh ranks
     CacheManager.del(CACHE_KEYS.LEADERBOARD, 'featured_developers_v2');
@@ -945,7 +969,7 @@ class LeaderboardController {
 
     res.json({
       success: true,
-      message: `Successfully synced official committers.top rankings for ${countryName}`,
+      message: `Successfully calculated Commity native rankings for ${countryName}`,
       data: result,
       timestamp: new Date().toISOString(),
     });

@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: populateTopDevelopers.js
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 const connectDB = require('../src/config/database');

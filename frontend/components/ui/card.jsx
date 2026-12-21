@@ -1,3 +1,4 @@
+// [Deprecated] Scheduled for removal: card.jsx
 import * as React from "react"
 
 import { cn } from "@/lib/utils"

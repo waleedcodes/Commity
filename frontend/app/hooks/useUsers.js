@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] useUsers.js
+// [Commity Phase 2: Implement] useUsers.js
 import { useState, useEffect, useCallback } from 'react';
 import { userService } from '../services/userService';
 import { LOADING_STATES } from '../utils/constants';
@@ -96,7 +96,8 @@ export const useUser = (username) => {
     error,
     refetch: fetchUser,
     refreshUser,
-    updateUser
+    updateUser,
+    setUser
   };
 };
 

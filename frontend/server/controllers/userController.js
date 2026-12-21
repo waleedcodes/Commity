@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] userController.js
+// [Commity Phase 2: Implement] userController.js
 const { asyncHandler } = require('../middleware/errorHandler');
 const { ErrorFactory } = require('../middleware/errorHandler');
 const GitHubService = require('../services/githubService');
@@ -624,10 +624,26 @@ class UserController {
    */
   static syncUserProfile = asyncHandler(async (req, res) => {
     const { username } = req.params;
+    const cleanUsername = String(username || '').toLowerCase().trim();
+    const SYNC_COOLDOWN_MS = 60 * 1000;
+
+    // Prevent abuse / duplicate hammering when a profile was just synced
+    const existing = await User.findByUsername(cleanUsername);
+    if (existing && existing.lastFetchedAt && Date.now() - existing.lastFetchedAt.getTime() < SYNC_COOLDOWN_MS) {
+      return res.json({
+        success: true,
+        cached: true,
+        message: `User @${username} was synced less than a minute ago`,
+        data: existing.toPublicJSON(),
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     const userService = new UserService();
-    const user = await userService.syncUserProfile(username, true);
+    const user = await userService.syncUserProfile(cleanUsername, true);
     res.json({
       success: true,
+      cached: false,
       message: `User @${username} synced with GitHub successfully`,
       data: user.toPublicJSON(),
       timestamp: new Date().toISOString(),
@@ -641,40 +657,41 @@ class UserController {
    */
   static getUserBadgeSvg = asyncHandler(async (req, res) => {
     const { username } = req.params;
-    const user = await User.findByUsername(username);
+    const cleanUsername = (username || '').toLowerCase().trim();
+    const user = await User.findByUsername(cleanUsername);
 
     const isPk = user && (user.location || '').toLowerCase().includes('pakistan');
-    const countryRank = user?.countryRank || null;
+    const countryRank = user?.countryRankAll || user?.countryRank || null;
     const regionName = isPk ? 'Pakistan' : (user?.location ? user.location.split(',').pop().trim() : '');
-    const contributions = user ? (user.totalContributions || user.totalCommits || 0).toLocaleString() : '0';
+    const contributions = user ? (user.totalContributions || 0).toLocaleString() : '0';
     
     let rankText;
     if (countryRank) {
-      rankText = regionName ? `#${countryRank} ${regionName} • ${contributions} Contributions` : `#${countryRank} • ${contributions} Contributions`;
+      rankText = regionName ? `#${countryRank} ${regionName} · ${contributions} contribs` : `#${countryRank} · ${contributions} contribs`;
     } else if (user && user.globalRank) {
-      rankText = `#${user.globalRank} Global • ${contributions} Contributions`;
+      rankText = `#${user.globalRank} Global · ${contributions} contribs`;
     } else {
-      rankText = `Top Maintainer • ${contributions} Contributions`;
+      rankText = `Unranked · ${contributions} contribs`;
     }
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="28" viewBox="0 0 320 28" fill="none">
-  <defs>
-    <linearGradient id="commityGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#2563eb" />
-      <stop offset="100%" stop-color="#7c3aed" />
-    </linearGradient>
-  </defs>
-  <rect width="85" height="28" rx="5" fill="#0f172a" />
-  <rect x="85" width="235" height="28" rx="5" fill="url(#commityGrad)" />
-  <rect x="80" width="10" height="28" fill="#0f172a" />
-  <g fill="#fff" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="600">
-    <text x="42" y="18" fill="#93c5fd">COMMITY</text>
-    <text x="202" y="18" fill="#ffffff">${rankText}</text>
+    const safeText = String(rankText)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const accentBg = countryRank ? '#065f46' : '#18181b';
+    const accentFg = countryRank ? '#a7f3d0' : '#a1a1aa';
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="26" viewBox="0 0 320 26" fill="none">
+  <rect x="0.5" y="0.5" width="319" height="25" rx="4" fill="#09090b" stroke="#27272a" />
+  <rect x="82" y="1" width="237" height="24" rx="3" fill="${accentBg}" />
+  <g font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.5" font-weight="600" text-anchor="middle">
+    <text x="41" y="16.5" fill="#fafafa">COMMITY</text>
+    <text x="200" y="16.5" fill="${accentFg}">${safeText}</text>
   </g>
 </svg>`;
 
     res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     return res.send(svg);
   });
 
@@ -705,9 +722,8 @@ class UserController {
           if (user) {
             user.longestStreak = streakData.longestStreak;
             user.contributionStreak = streakData.currentStreak;
-            if (streakData.totalContributions > (user.totalContributions || 0)) {
-              user.totalContributions = streakData.totalContributions;
-            }
+            user.allTimeContributions = streakData.totalContributions;
+            // DO NOT overwrite user.totalContributions (which is the verified 365-day total)
             await user.save();
           }
 

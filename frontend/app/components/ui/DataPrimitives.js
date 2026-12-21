@@ -76,3 +76,42 @@ export function RankBadge({ rank, regionCode, className }) {
   );
 }
 
+export function EmptyState({ icon: Icon, title, description, action }) {
+  return (
+    <div className="rounded-lg border border-dashed border-border bg-card/50 px-6 py-12 text-center space-y-2.5">
+      {Icon && (
+        <div className="mx-auto inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-secondary text-muted-foreground">
+          <Icon className="w-4 h-4" />
+        </div>
+      )}
+      <h3 className="text-sm font-medium text-foreground">{title}</h3>
+      {description && (
+        <p className="text-xs text-muted-foreground max-w-sm mx-auto">{description}</p>
+      )}
+      {action && <div className="pt-2">{action}</div>}
+    </div>
+  );
+}
+
+export function LoadingRows({ count = 6 }) {
+  return (
+    <div className="divide-y divide-border">
+      {Array.from({ length: count }).map((_, idx) => (
+        <div key={idx} className="flex items-center justify-between px-4 py-3 gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-4 w-6 rounded bg-secondary animate-pulse" />
+            <div className="h-8 w-8 rounded-full bg-secondary animate-pulse shrink-0" />
+            <div className="space-y-1.5">
+              <div className="h-3.5 w-28 rounded bg-secondary animate-pulse" />
+              <div className="h-2.5 w-20 rounded bg-secondary animate-pulse" />
+            </div>
+          </div>
+          <div className="flex items-center gap-6">
+            <div className="hidden sm:block h-3.5 w-16 rounded bg-secondary animate-pulse" />
+            <div className="h-3.5 w-14 rounded bg-secondary animate-pulse" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

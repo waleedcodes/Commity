@@ -233,19 +233,12 @@ const userSchema = new mongoose.Schema({
 });
 
 // Indexes for performance
-userSchema.index({ username: 1 });
-userSchema.index({ githubId: 1 });
 userSchema.index({ totalCommits: -1 });
-userSchema.index({ totalContributions: -1 });
 userSchema.index({ followers: -1 });
-userSchema.index({ globalRank: 1 });
 userSchema.index({ location: 1 });
-userSchema.index({ lastFetchedAt: 1 });
-userSchema.index({ lastAnalyticsUpdate: 1 });
 userSchema.index({ isActive: 1, isVerified: 1 });
 
 // High performance compound indexes for scaling leaderboards & queries
-userSchema.index({ accountType: 1 });
 userSchema.index({ isActive: 1, totalContributions: -1 });
 userSchema.index({ isActive: 1, totalCommits: -1 });
 userSchema.index({ isActive: 1, followers: -1 });
@@ -294,7 +287,7 @@ userSchema.virtual('profileCompletion').get(function() {
 });
 
 // Pre-save middleware
-userSchema.pre('save', function(next) {
+userSchema.pre('save', function() {
   // If totalContributions is not set or 0, compute from components as fallback
   if (!this.totalContributions || this.totalContributions === 0) {
     const calculatedSum = (this.totalCommits || 0) + 
@@ -314,8 +307,6 @@ userSchema.pre('save', function(next) {
     this.lastAnalyticsUpdate = new Date();
     this.statsUpdatedAt = new Date();
   }
-  
-  next();
 });
 
 // Static methods
@@ -341,11 +332,10 @@ userSchema.statics.getLeaderboard = function(category = 'totalCommits', limit = 
 };
 
 userSchema.statics.recalculateRegionalRanks = async function(region = 'pakistan') {
-  // Authoritative ranking is strictly sourced from CommittersService (committers.top).
-  // We NEVER fabricate sequential 1..N ranks from MongoDB subsets.
+  // Authoritative ranking is strictly sourced from Commity's Native GitHub Ranking Engine.
   try {
-    const CommittersService = require('../services/committersService');
-    const result = await CommittersService.syncRegion(region);
+    const GitHubRankingService = require('../services/githubRankingService');
+    const result = await GitHubRankingService.recalculateAllRegionalRanks(region);
     return result?.usersUpdated || 0;
   } catch (err) {
     return 0;
@@ -353,14 +343,25 @@ userSchema.statics.recalculateRegionalRanks = async function(region = 'pakistan'
 };
 
 // Instance methods
-userSchema.methods.updateRank = async function(category = 'totalContributions') {
-  // Authoritative ranking logic:
-  // - countryRankAll, countryRankPublic, countryRankCommits are set EXCLUSIVELY
-  //   from committers.top official data.
-  // - countryRank (the primary display rank) mirrors countryRankAll when available.
-  // - We DO NOT calculate fake ranks by counting a few rows in MongoDB.
-  if (this.countryRankAll) {
+userSchema.methods.updateRank = async function(category = 'totalContributions', force = false) {
+  // Commity Native Ranking:
+  // - countryRankAll, countryRankPublic, countryRankCommits are set natively by Commity's engine.
+  // - countryRank (the primary display rank) mirrors countryRankAll.
+  if (this.countryRankAll && !force) {
     this.countryRank = this.countryRankAll;
+  } else if (this.location) {
+    try {
+      const GitHubRankingService = require('../services/githubRankingService');
+      const ranks = await GitHubRankingService.calculateUserRanks(this);
+      if (ranks && ranks.isRanked) {
+        this.countryRankAll = ranks.countryRankAll;
+        this.countryRankPublic = ranks.countryRankPublic;
+        this.countryRankCommits = ranks.countryRankCommits;
+        this.countryRank = ranks.countryRank;
+      }
+    } catch {
+      // ignore
+    }
   } else {
     this.countryRank = null;
   }
@@ -388,4 +389,4 @@ userSchema.methods.toPublicJSON = function() {
   return obj;
 };
 
-module.exports = mongoose.models.User || mongoose.model('User', userSchema);
+module.exports = mongoose.model('User', userSchema);

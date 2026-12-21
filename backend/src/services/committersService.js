@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] committersService.js
 const https = require('https');
 const User = require('../models/User');
 const logger = require('../utils/logger');

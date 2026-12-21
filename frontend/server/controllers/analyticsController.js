@@ -40,9 +40,17 @@ class AnalyticsController {
           contributionTrends,
           topPerformers
         ] = await Promise.all([
-          // Total statistics
+          // Total statistics (excluding organizations and anomalous bot accounts)
           User.aggregate([
-            { $match: { isActive: true } },
+            {
+              $match: {
+                isActive: true,
+                accountType: { $ne: 'Organization' },
+                dataQuality: { $ne: 'unverified' },
+                totalContributions: { $lte: 200000 },
+                $nor: [{ totalCommits: { $gt: 30000 }, followers: { $lt: 200 } }],
+              }
+            },
             {
               $group: {
                 _id: null,

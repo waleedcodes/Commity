@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] cache.js
 const NodeCache = require('node-cache');
 const logger = require('./logger');
 const { CACHE_KEYS, TIME } = require('../config/constants');

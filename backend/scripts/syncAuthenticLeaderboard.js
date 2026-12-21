@@ -231,3 +231,120 @@ async function syncAuthenticLeaderboard() {
         countryRank: null,
         countryRankAll: null,
         countryRankPublic: null,
+        countryRankCommits: null,
+      },
+    }
+  );
+
+  // Save authoritative snapshot
+  const minimumFollowers = Math.max(
+    MIN_FOLLOWERS,
+    Math.min(...topRanked.map((u) => u.followers))
+  );
+
+  const snapshot = await RankingSnapshot.create({
+    region: REGION,
+    regionKey: REGION_KEY,
+    period: 'weekly',
+    generatedAt: new Date(),
+    totalUsersFound: totalUsersFound || qualifiedPool.length,
+    minimumFollowers,
+    candidatesConsidered: qualifiedPool.length,
+    usersRanked: topRanked.length,
+    cadence: '7-Day Weekly Snapshots',
+    dataSource: 'Commity Autonomous Engine (GitHub GraphQL)',
+    rankings: topRanked.map((c) => ({
+      rank: c.rank,
+      countryRankAll: c.countryRankAll,
+      countryRankPublic: c.countryRankPublic,
+      countryRankCommits: c.countryRankCommits,
+      username: c.username,
+      name: c.name,
+      avatarUrl: c.avatarUrl,
+      location: c.location,
+      totalContributions: c.totalContributions,
+      publicContributions: c.publicContributions,
+      privateContributions: c.privateContributions,
+      totalCommits: c.totalCommits,
+      totalPullRequests: c.totalPullRequests,
+      totalIssues: c.totalIssues,
+      totalReviews: c.totalReviews,
+      followers: c.followers,
+      primaryLanguage: c.primaryLanguage,
+      dataQuality: 'verified',
+    })),
+  });
+  console.log(`[Sync] Saved RankingSnapshot ${snapshot._id} (${topRanked.length} users, minFollowers: ${minimumFollowers}).`);
+
+  // Single bulkWrite using real GitHub databaseId (prevents E11000 fake-ID collisions)
+  const now = new Date();
+  const bulkOps = topRanked.map((cand) => ({
+    updateOne: {
+      filter: { username: cand.username },
+      update: {
+        $set: {
+          githubId: cand.githubId,
+          name: cand.name,
+          avatarUrl: cand.avatarUrl,
+          htmlUrl: cand.htmlUrl,
+          location: cand.location,
+          bio: cand.bio,
+          followers: cand.followers,
+          following: cand.following,
+          publicRepos: cand.publicRepos,
+          totalContributions: cand.totalContributions,
+          publicContributions: cand.publicContributions,
+          privateContributions: cand.privateContributions,
+          totalCommits: cand.totalCommits,
+          totalPullRequests: cand.totalPullRequests,
+          totalIssues: cand.totalIssues,
+          totalReviews: cand.totalReviews,
+          countryRank: cand.countryRankAll,
+          countryRankAll: cand.countryRankAll,
+          countryRankPublic: cand.countryRankPublic,
+          countryRankCommits: cand.countryRankCommits,
+          accountType: 'User',
+          contributionSource: 'github_graphql',
+          dataQuality: 'verified',
+          statsUpdatedAt: now,
+          lastFetchedAt: now,
+          isActive: true,
+        },
+        $setOnInsert: {
+          githubCreatedAt: new Date('2020-01-01'),
+          githubUpdatedAt: now,
+        },
+      },
+      upsert: true,
+    },
+  }));
+
+  if (bulkOps.length > 0) {
+    const bulkRes = await User.bulkWrite(bulkOps, { ordered: false });
+    console.log(`[Sync] BulkWrite complete (upserted: ${bulkRes.upsertedCount}, modified: ${bulkRes.modifiedCount}).`);
+  }
+
+  CacheManager.flushAll();
+
+  console.log(`\nTop 10 verified developers in ${REGION}:`);
+  topRanked.slice(0, 10).forEach((u) => {
+    console.log(
+      `  #${u.countryRankAll} @${u.username} — ${u.totalContributions.toLocaleString()} contribs (pub: ${u.publicContributions.toLocaleString()}, commits: ${u.totalCommits.toLocaleString()}, followers: ${u.followers})`
+    );
+  });
+
+  const waleed = topRanked.find((u) => u.username === 'waleedcodes');
+  if (waleed) {
+    console.log(
+      `\n@waleedcodes: #${waleed.countryRankAll} (All) | #${waleed.countryRankPublic} (Public) | #${waleed.countryRankCommits} (Commits) — ${waleed.totalContributions.toLocaleString()} contribs`
+    );
+  }
+
+  await mongoose.disconnect();
+  console.log('[Sync] Done.');
+}
+
+syncAuthenticLeaderboard().catch((err) => {
+  console.error('[Sync] Failed:', err.message);
+  process.exit(1);
+});

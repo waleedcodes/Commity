@@ -1,66 +1,74 @@
-// [Commity Phase 1: Prepare] index.js
-// Load environment variables first
+// [Commity Phase 2: Implement] index.js
 require('dotenv').config();
-console.log('✅ Environment variables loaded');
 
 const express = require('express');
-console.log('✅ Express loaded');
 const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
-console.log('✅ Middleware packages loaded');
+const mongoose = require('mongoose');
 
-// Import configurations
 const connectDB = require('./config/database');
-console.log('✅ Database config loaded');
 const logger = require('./utils/logger');
-console.log('✅ Logger loaded');
-
-// Import routes
 const userRoutes = require('./routes/users');
 const leaderboardRoutes = require('./routes/leaderboard');
 const analyticsRoutes = require('./routes/analytics');
-
-// Import middleware
 const { errorHandler, notFound } = require('./middleware/errorHandler');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = parseInt(process.env.PORT, 10) || 5001;
 
-// Security middleware
+app.set('trust proxy', 1);
 app.use(helmet());
 app.use(compression());
 
-// Rate limiting
+// Request latency header & lightweight access log
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const ms = Date.now() - start;
+    if (req.path !== '/health') {
+      logger.http(`${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`);
+    }
+  });
+  next();
+});
+
 const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 100 : 10000, // 10,000 requests in dev
-  message: 'Too many requests from this IP, please try again later.',
+  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000,
+  max: process.env.NODE_ENV === 'production'
+    ? (parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 200)
+    : 10000,
+  message: {
+    success: false,
+    error: { message: 'Too many requests. Please try again later.', type: 'RATE_LIMIT_ERROR' },
+  },
   standardHeaders: true,
   legacyHeaders: false,
 });
 app.use('/api/', limiter);
 
-// CORS configuration
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+  origin: process.env.FRONTEND_URL
+    ? process.env.FRONTEND_URL.split(',').map((s) => s.trim())
+    : 'http://localhost:3000',
   credentials: true,
 }));
 
-const mongoose = require('mongoose');
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
-// Body parsing middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-
-// Health check endpoint
-app.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'OK',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
+// Health check with DB state
+app.get('/health', (_req, res) => {
+  const dbStateMap = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
+  const dbState = dbStateMap[mongoose.connection.readyState] || 'unknown';
+  const healthy = mongoose.connection.readyState === 1;
+  res.status(healthy ? 200 : 503).json({
+    status: healthy ? 'ok' : 'degraded',
+    database: dbState,
+    uptime: Math.round(process.uptime()),
     environment: process.env.NODE_ENV || 'development',
+    timestamp: new Date().toISOString(),
   });
 });
 
@@ -70,35 +78,27 @@ app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.get('/api/platform/stats', require('./controllers/analyticsController').getPlatformStats);
 
-// Handle 404 routes
 app.use('*', notFound);
-
-// Global error handling middleware
 app.use(errorHandler);
 
 let server = null;
 
-// Graceful shutdown helper
 const shutdown = async (signal) => {
-  logger.info(`${signal} signal received: closing HTTP server and database connections`);
-  if (server) {
-    server.close(async () => {
-      logger.info('HTTP server closed');
-      try {
-        await mongoose.connection.close();
-        logger.info('MongoDB connection closed');
-      } catch (err) {
-        logger.error('Error closing MongoDB connection:', err);
-      }
-      process.exit(0);
-    });
-  } else {
+  logger.info(`${signal} received: closing server and database connections`);
+  const closeDb = async () => {
     try {
       await mongoose.connection.close();
-    } catch (_err) {
-      // Ignored on forced exit
+      logger.info('MongoDB connection closed');
+    } catch (err) {
+      logger.error('Error closing MongoDB connection:', err);
     }
     process.exit(0);
+  };
+
+  if (server) {
+    server.close(closeDb);
+  } else {
+    await closeDb();
   }
 };
 
@@ -112,29 +112,28 @@ app.close = async () => {
   await mongoose.connection.close();
 };
 
-// Start server when run directly
 if (require.main === module) {
   connectDB()
     .then(() => {
       server = app.listen(PORT, () => {
-        logger.info(`🚀 Server running on port ${PORT}`);
-        logger.info(`📊 GitHub Analytics Tool API ready`);
-        logger.info(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
-        
-        // Start background snapshot sync worker (7-day cadence)
-        const syncWorker = require('./services/syncWorker');
-        syncWorker.start();
+        logger.info(`Commity API listening on port ${PORT}`);
       });
+
+      if (process.env.ENABLE_SCHEDULED_UPDATES === 'true') {
+        try {
+          const SyncWorker = require('./services/syncWorker');
+          if (typeof SyncWorker.start === 'function') {
+            SyncWorker.start();
+          }
+        } catch (err) {
+          logger.warn(`Scheduled worker disabled: ${err.message}`);
+        }
+      }
     })
     .catch((err) => {
-      logger.error('Failed to connect to database on startup:', err);
+      logger.error('Failed to start server:', err.message);
       process.exit(1);
     });
-} else {
-  // Imported by tests: connect without crashing
-  connectDB().catch((err) => {
-    logger.warn('Database connection warning in test environment:', err.message);
-  });
 }
 
 module.exports = app;

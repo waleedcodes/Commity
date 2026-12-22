@@ -1,4 +1,3 @@
-# [Commity Phase 2: Implement] weekly-sync.yml
 name: Weekly Contributor Snapshot Sync
 
 on:

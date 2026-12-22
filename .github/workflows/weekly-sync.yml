@@ -2,9 +2,14 @@ name: Weekly Contributor Snapshot Sync
 
 on:
   schedule:
-    # Runs every Monday at 02:00 UTC (matching committers.top weekly snapshot release)
+    # Runs every Monday at 02:00 UTC
     - cron: '0 2 * * 1'
-  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: 'Comma-separated regions (leave blank for defaults)'
+        required: false
+        default: ''
 
 jobs:
   weekly-sync:
@@ -25,7 +30,7 @@ jobs:
 
       - name: Install Dependencies
         working-directory: frontend
-        run: npm ci || npm install
+        run: npm ci
 
       - name: Run Weekly Sync Script
         working-directory: frontend
@@ -33,4 +38,7 @@ jobs:
           NODE_ENV: production
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
           GITHUB_TOKEN: ${{ secrets.COMMITY_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_TOKENS: ${{ secrets.COMMITY_GITHUB_TOKENS }}
+          RANKING_REGIONS: ${{ github.event.inputs.regions || 'Pakistan,United States,India,Germany,United Kingdom,Canada,Japan' }}
+          RANKING_PAGES: '5'
         run: node scripts/sync-weekly.js

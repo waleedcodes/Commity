@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] syncAuthenticLeaderboard.js
 require('dotenv').config({ path: __dirname + '/../.env' });
 const mongoose = require('mongoose');
 const GitHubRankingService = require('../src/services/githubRankingService');

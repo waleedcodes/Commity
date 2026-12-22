@@ -17,3 +17,22 @@ Commity/
 
 1. Copy env templates:
    - `cp backend/.env.example backend/.env`
+   - `cp frontend/.env.example frontend/.env.local`
+2. Fill in `MONGODB_URI` (append `/commity` before `?` so data doesn't land in `test`) and `GITHUB_TOKEN` (or `GITHUB_TOKENS` for rotation).
+3. Install & run the unified Next.js app:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+4. (Optional) Generate a regional ranking snapshot:
+   ```bash
+   cd backend
+   node scripts/syncAuthenticLeaderboard.js "Pakistan" 5
+   ```
+
+## Keeping Backend & Serverless Logic in Sync
+
+Always edit domain logic (models, services, controllers, middleware, `config/constants.js`, `config/github.js`, `utils/cache.js`, `utils/helpers.js`) inside **`backend/src/`**, then run:
+
+```bash

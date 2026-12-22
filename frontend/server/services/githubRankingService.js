@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] githubRankingService.js
+// [Commity Phase 2: Implement] githubRankingService.js
 const GitHubService = require('./githubService');
 const User = require('../models/User');
 const RankingSnapshot = require('../models/RankingSnapshot');
@@ -12,14 +12,35 @@ class GitHubRankingService {
 
   /**
    * Detect automated commit-loop/script anomalies so bots cannot hijack #1 ranks.
-   * Matches committers.top anti-spam principles plus contribution sanity checks.
+   * Covers both public commit bursts and extreme private/restricted contribution loops.
    */
   isSpamAnomaly(user) {
     if (!user) return false;
     const commits = user.totalCommits || 0;
     const total = user.totalContributions || 0;
     const followers = user.followers || 0;
-    return (commits > 30000 && followers < 200) || total > 200000;
+    return (
+      (commits > 30000 && followers < 200) ||
+      (total > 50000 && followers < 200) ||
+      total > 200000
+    );
+  }
+
+  /**
+   * Canonical MongoDB query filter excluding organizations, unverified rows,
+   * and anomalous automated commit accounts.
+   */
+  getNonSpamMongoFilter() {
+    return {
+      isActive: true,
+      accountType: { $ne: 'Organization' },
+      dataQuality: { $ne: 'unverified' },
+      totalContributions: { $lte: 200000 },
+      $nor: [
+        { totalCommits: { $gt: 30000 }, followers: { $lt: 200 } },
+        { totalContributions: { $gt: 50000 }, followers: { $lt: 200 } },
+      ],
+    };
   }
 
   /**
@@ -110,186 +131,312 @@ class GitHubRankingService {
   }
 
   /**
-   * Step 3: Full End-to-End Ranking Pipeline (committers.top architecture):
-   * Candidate Discovery -> GraphQL Metrics -> Sort by Contributions -> Rank Top N -> Save Snapshot & Users.
+   * Query verified 365-day metrics for a batch of usernames in a single GraphQL call.
+   * Uses real GitHub databaseId and top repo primaryLanguage.
+   */
+  async fetchBatchGraphQLMetrics(batch, defaultRegion = 'Pakistan') {
+    const query = `query {
+      ${batch
+        .map(
+          (u, idx) => `
+        u${idx}: user(login: "${String(u.username || '').replace(/[^a-zA-Z0-9-]/g, '')}") {
+          databaseId
+          login
+          name
+          avatarUrl
+          url
+          location
+          bio
+          followers { totalCount }
+          following { totalCount }
+          repositories(ownerAffiliations: OWNER, privacy: PUBLIC, first: 1, orderBy: { field: STARGAZERS, direction: DESC }) {
+            totalCount
+            nodes {
+              primaryLanguage { name }
+            }
+          }
+          contributionsCollection {
+            contributionCalendar { totalContributions }
+            restrictedContributionsCount
+            totalCommitContributions
+            totalPullRequestContributions
+            totalIssueContributions
+            totalPullRequestReviewContributions
+          }
+        }`
+        )
+        .join('\n')}
+    }`;
+
+    const data = await this.githubService.graphql(query);
+    const metrics = [];
+
+    for (const key of Object.keys(data || {})) {
+      const u = data[key];
+      if (!u || !u.login) continue;
+
+      const total = u.contributionsCollection?.contributionCalendar?.totalContributions || 0;
+      const privateContribs = u.contributionsCollection?.restrictedContributionsCount || 0;
+      const publicContribs = Math.max(0, total - privateContribs);
+      const record = {
+        githubId: u.databaseId,
+        username: u.login.toLowerCase(),
+        name: u.name || u.login,
+        avatarUrl: u.avatarUrl,
+        htmlUrl: u.url || `https://github.com/${u.login}`,
+        location: u.location || defaultRegion,
+        bio: u.bio || null,
+        followers: u.followers?.totalCount || 0,
+        following: u.following?.totalCount || 0,
+        publicRepos: u.repositories?.totalCount || 0,
+        totalContributions: total,
+        publicContributions: publicContribs,
+        privateContributions: privateContribs,
+        totalCommits: u.contributionsCollection?.totalCommitContributions || 0,
+        totalPullRequests: u.contributionsCollection?.totalPullRequestContributions || 0,
+        totalIssues: u.contributionsCollection?.totalIssueContributions || 0,
+        totalReviews: u.contributionsCollection?.totalPullRequestReviewContributions || 0,
+        primaryLanguage: u.repositories?.nodes?.[0]?.primaryLanguage?.name || null,
+      };
+      record.isSpamAnomaly = this.isSpamAnomaly(record);
+      metrics.push(record);
+    }
+
+    return metrics;
+  }
+
+  /**
+   * Full End-to-End Regional Ranking Pipeline:
+   * Batched Candidate Discovery -> Batched GraphQL Metrics -> Anti-Spam Filtering ->
+   * 3-Category Sort -> Immutable RankingSnapshot + Atomic bulkWrite.
    * @param {string} region - Region name (e.g. "Pakistan", "United States")
-   * @param {object} options - Execution options
-   * @returns {Promise<RankingSnapshot>}
+   * @param {object} options - { pages, topQuota, minFollowers, batchSize, regionKey }
+   * @returns {Promise<{ snapshot: RankingSnapshot, topRanked: Array, flagged: Array }>}
    */
   async generateRegionalRanking(region = 'Pakistan', options = {}) {
     const startTime = Date.now();
-    const candidateLimit = options.candidateLimit || 30;
+    const pages = Math.min(10, Math.max(1, options.pages || Math.ceil((options.candidateLimit || 500) / 100)));
     const topQuota = options.topQuota || 256;
+    const minFollowersGate = options.minFollowers ?? 70;
+    const batchSize = options.batchSize || 10;
     const regionKey = (options.regionKey || region).toLowerCase().trim().replace(/\s+/g, '_');
 
-    logger.info(`🚀 [GitHubRankingService] Starting authentic ranking generation for '${region}' (Pool: ${candidateLimit}, Quota: ${topQuota})`);
+    logger.info(`[RankingEngine] Starting snapshot generation for '${region}' (pages=${pages}, quota=${topQuota}, minFollowers=${minFollowersGate})`);
 
-    // 1. Discover individual candidates ordered by followers
-    const { totalUsersFound, candidates } = await this.discoverCandidates(region, { limit: candidateLimit });
-    logger.info(`📊 Discovered ${candidates.length} candidates for '${region}' (Total in region: ${totalUsersFound.toLocaleString()})`);
+    // 1. Discover unique individual candidates ordered by followers
+    const seen = new Set();
+    const candidates = [];
+    let totalUsersFound = 0;
 
-    // 2. Fetch verified GraphQL contributions in throttled batches
-    const candidatePool = [];
-    const batchSize = 5;
+    for (let page = 1; page <= pages; page++) {
+      const searchRes = await this.discoverCandidates(region, { limit: 100, page });
+      if (page === 1 && searchRes.totalUsersFound) {
+        totalUsersFound = searchRes.totalUsersFound;
+      }
+      for (const u of searchRes.candidates || []) {
+        const key = String(u.username || '').toLowerCase();
+        if (key && !seen.has(key) && u.type !== 'Organization') {
+          seen.add(key);
+          candidates.push(u);
+        }
+      }
+      if (!searchRes.candidates || searchRes.candidates.length === 0) break;
+      if (page < pages) await Helpers.sleep(250);
+    }
+
+    logger.info(`[RankingEngine] Discovered ${candidates.length} unique candidates for '${region}' (total in region: ${totalUsersFound.toLocaleString()})`);
+
+    // 2. Fetch verified GraphQL metrics in batches with smaller-chunk retry on transient errors
+    const allMetrics = [];
+    let failedSubBatches = 0;
 
     for (let i = 0; i < candidates.length; i += batchSize) {
       const batch = candidates.slice(i, i + batchSize);
-      const batchResults = await Promise.allSettled(
-        batch.map(c => this.fetchCandidateMetrics(c.username))
-      );
-
-      for (const res of batchResults) {
-        if (res.status === 'fulfilled' && res.value && res.value.totalContributions >= 0 && !this.isSpamAnomaly(res.value)) {
-          candidatePool.push(res.value);
+      try {
+        const rows = await this.fetchBatchGraphQLMetrics(batch, region);
+        allMetrics.push(...rows);
+      } catch (err) {
+        logger.warn(`[RankingEngine] Batch ${i} failed for '${region}' (${err.message}); retrying in chunks of 5`);
+        for (let j = 0; j < batch.length; j += 5) {
+          try {
+            const rows = await this.fetchBatchGraphQLMetrics(batch.slice(j, j + 5), region);
+            allMetrics.push(...rows);
+          } catch (innerErr) {
+            failedSubBatches++;
+            logger.warn(`[RankingEngine] Sub-batch ${i + j} skipped: ${innerErr.message}`);
+          }
+          await Helpers.sleep(250);
         }
       }
-
-      // Friendly rate-limit pause between batches
       if (i + batchSize < candidates.length) {
-        await Helpers.sleep(200);
+        await Helpers.sleep(150);
       }
     }
 
-    // 3. Multi-Category Native Sorting (All, Public, Commits)
-    // (A) All contributions: totalContributions DESC, then followers DESC
-    const sortedAll = [...candidatePool].sort((a, b) => {
-      const diff = (b.totalContributions || 0) - (a.totalContributions || 0);
-      if (diff !== 0) return diff;
-      return (b.followers || 0) - (a.followers || 0);
-    });
-    const rankAllMap = new Map();
-    sortedAll.forEach((u, idx) => rankAllMap.set(u.username.toLowerCase(), idx + 1));
+    // 3. Disqualify anomalous/bot accounts and clear any stale ranks
+    const flagged = allMetrics.filter((u) => u.isSpamAnomaly).map((u) => u.username);
+    if (flagged.length > 0) {
+      await User.updateMany(
+        { username: { $in: flagged } },
+        {
+          $set: {
+            countryRank: null,
+            countryRankAll: null,
+            countryRankPublic: null,
+            countryRankCommits: null,
+            dataQuality: 'unverified',
+          },
+        }
+      );
+    }
 
-    // (B) Public contributions: publicContributions DESC, then followers DESC
-    const sortedPublic = [...candidatePool].sort((a, b) => {
-      const diff = (b.publicContributions || 0) - (a.publicContributions || 0);
-      if (diff !== 0) return diff;
-      return (b.followers || 0) - (a.followers || 0);
-    });
-    const rankPublicMap = new Map();
-    sortedPublic.forEach((u, idx) => rankPublicMap.set(u.username.toLowerCase(), idx + 1));
+    // 4. Filter legitimate qualified developers
+    const qualifiedPool = allMetrics.filter(
+      (u) => !u.isSpamAnomaly && u.githubId && (u.followers || 0) >= minFollowersGate
+    );
 
-    // (C) Commits: totalCommits DESC, then followers DESC
-    const sortedCommits = [...candidatePool].sort((a, b) => {
-      const diff = (b.totalCommits || 0) - (a.totalCommits || 0);
-      if (diff !== 0) return diff;
-      return (b.followers || 0) - (a.followers || 0);
-    });
-    const rankCommitsMap = new Map();
-    sortedCommits.forEach((u, idx) => rankCommitsMap.set(u.username.toLowerCase(), idx + 1));
+    if (qualifiedPool.length === 0) {
+      throw new Error(`No qualified candidates found for '${region}' (fetched=${allMetrics.length}, failedSubBatches=${failedSubBatches})`);
+    }
 
-    // 4. Assign 3-tier authentic regional ranks
-    const rankedCandidates = sortedAll.slice(0, topQuota).map((user) => {
-      const uLower = user.username.toLowerCase();
-      const countryRankAll = rankAllMap.get(uLower) || null;
-      const countryRankPublic = rankPublicMap.get(uLower) || null;
-      const countryRankCommits = rankCommitsMap.get(uLower) || null;
+    // 5. 3-category ranking with follower tie-breaker
+    const byAll = [...qualifiedPool].sort(
+      (a, b) => (b.totalContributions || 0) - (a.totalContributions || 0) || (b.followers || 0) - (a.followers || 0)
+    );
+    const byPublic = [...qualifiedPool].sort(
+      (a, b) => (b.publicContributions || 0) - (a.publicContributions || 0) || (b.followers || 0) - (a.followers || 0)
+    );
+    const byCommits = [...qualifiedPool].sort(
+      (a, b) => (b.totalCommits || 0) - (a.totalCommits || 0) || (b.followers || 0) - (a.followers || 0)
+    );
+
+    const rankAllMap = new Map(byAll.map((u, idx) => [u.username, idx + 1]));
+    const rankPublicMap = new Map(byPublic.map((u, idx) => [u.username, idx + 1]));
+    const rankCommitsMap = new Map(byCommits.map((u, idx) => [u.username, idx + 1]));
+
+    const topRanked = byAll.slice(0, topQuota).map((u) => {
+      const countryRankAll = rankAllMap.get(u.username);
+      const countryRankPublic = rankPublicMap.get(u.username);
+      const countryRankCommits = rankCommitsMap.get(u.username);
       return {
-        ...user,
+        ...u,
         rank: countryRankAll,
         countryRank: countryRankAll,
         countryRankAll,
         countryRankPublic,
         countryRankCommits,
+        dataQuality: 'verified',
       };
     });
 
-    const minimumFollowers = rankedCandidates.length > 0
-      ? rankedCandidates[rankedCandidates.length - 1].followers
-      : 0;
-
-    // 5. Upsert verified user records into MongoDB User collection
-    let upsertedCount = 0;
-    for (const cand of rankedCandidates) {
-      try {
-        await User.findOneAndUpdate(
-          { username: cand.username },
-          {
-            $set: {
-              name: cand.name,
-              avatarUrl: cand.avatarUrl,
-              htmlUrl: cand.htmlUrl,
-              location: cand.location || region,
-              followers: cand.followers,
-              following: cand.following,
-              publicRepos: cand.publicRepos,
-              totalContributions: cand.totalContributions,
-              publicContributions: cand.publicContributions,
-              privateContributions: cand.privateContributions,
-              totalCommits: cand.totalCommits,
-              totalPullRequests: cand.totalPullRequests,
-              totalIssues: cand.totalIssues,
-              totalReviews: cand.totalReviews,
-              contributionStreak: cand.contributionStreak,
-              longestStreak: cand.longestStreak,
-              topLanguages: cand.topLanguages,
-              countryRank: cand.countryRank,
-              countryRankAll: cand.countryRankAll,
-              countryRankPublic: cand.countryRankPublic,
-              countryRankCommits: cand.countryRankCommits,
-              accountType: 'User',
-              contributionSource: 'github_graphql',
-              dataQuality: 'verified',
-              statsUpdatedAt: new Date(),
-              lastFetchedAt: new Date(),
-              isActive: true,
-            },
-            $setOnInsert: {
-              githubId: cand.githubId || (Date.now() + Math.floor(Math.random() * 100000)),
-              githubCreatedAt: new Date('2020-01-01'),
-              githubUpdatedAt: new Date(),
-            }
-          },
-          { upsert: true, new: true }
-        );
-        upsertedCount++;
-      } catch (upsertErr) {
-        logger.warn(`Notice updating candidate @${cand.username}: ${upsertErr.message}`);
+    // Clear stale ranks for users in this region who dropped out of Top 256
+    const rankedUsernames = topRanked.map((u) => u.username);
+    await User.updateMany(
+      {
+        location: { $regex: region, $options: 'i' },
+        username: { $nin: rankedUsernames },
+        countryRank: { $ne: null },
+      },
+      {
+        $set: {
+          countryRank: null,
+          countryRankAll: null,
+          countryRankPublic: null,
+          countryRankCommits: null,
+        },
       }
-    }
+    );
+
+    const minimumFollowers = Math.max(
+      minFollowersGate,
+      Math.min(...topRanked.map((u) => u.followers))
+    );
 
     // 6. Save immutable RankingSnapshot
-    const snapshotRankings = rankedCandidates.map(c => ({
-      rank: c.rank,
-      countryRankAll: c.countryRankAll,
-      countryRankPublic: c.countryRankPublic,
-      countryRankCommits: c.countryRankCommits,
-      username: c.username,
-      name: c.name,
-      avatarUrl: c.avatarUrl,
-      location: c.location || region,
-      totalContributions: c.totalContributions,
-      publicContributions: c.publicContributions,
-      privateContributions: c.privateContributions,
-      totalCommits: c.totalCommits,
-      totalPullRequests: c.totalPullRequests,
-      totalIssues: c.totalIssues,
-      totalReviews: c.totalReviews,
-      followers: c.followers,
-      primaryLanguage: c.primaryLanguage,
-      dataQuality: 'verified',
-    }));
-
-    const snapshot = new RankingSnapshot({
+    const snapshot = await RankingSnapshot.create({
       region,
       regionKey,
       period: 'weekly',
       generatedAt: new Date(),
-      totalUsersFound,
+      totalUsersFound: totalUsersFound || qualifiedPool.length,
       minimumFollowers,
-      candidatesConsidered: candidatePool.length,
-      usersRanked: snapshotRankings.length,
+      candidatesConsidered: qualifiedPool.length,
+      usersRanked: topRanked.length,
       cadence: '7-Day Weekly Snapshots',
       dataSource: 'Commity Autonomous Engine (GitHub GraphQL)',
-      rankings: snapshotRankings,
+      rankings: topRanked.map((c) => ({
+        rank: c.rank,
+        countryRankAll: c.countryRankAll,
+        countryRankPublic: c.countryRankPublic,
+        countryRankCommits: c.countryRankCommits,
+        username: c.username,
+        name: c.name,
+        avatarUrl: c.avatarUrl,
+        location: c.location,
+        totalContributions: c.totalContributions,
+        publicContributions: c.publicContributions,
+        privateContributions: c.privateContributions,
+        totalCommits: c.totalCommits,
+        totalPullRequests: c.totalPullRequests,
+        totalIssues: c.totalIssues,
+        totalReviews: c.totalReviews,
+        followers: c.followers,
+        primaryLanguage: c.primaryLanguage,
+        dataQuality: 'verified',
+      })),
     });
 
-    await snapshot.save();
+    // 7. Single atomic bulkWrite using real GitHub databaseId
+    const now = new Date();
+    const bulkOps = topRanked.map((cand) => ({
+      updateOne: {
+        filter: { username: cand.username },
+        update: {
+          $set: {
+            githubId: cand.githubId,
+            name: cand.name,
+            avatarUrl: cand.avatarUrl,
+            htmlUrl: cand.htmlUrl,
+            location: cand.location,
+            bio: cand.bio,
+            followers: cand.followers,
+            following: cand.following,
+            publicRepos: cand.publicRepos,
+            totalContributions: cand.totalContributions,
+            publicContributions: cand.publicContributions,
+            privateContributions: cand.privateContributions,
+            totalCommits: cand.totalCommits,
+            totalPullRequests: cand.totalPullRequests,
+            totalIssues: cand.totalIssues,
+            totalReviews: cand.totalReviews,
+            countryRank: cand.countryRankAll,
+            countryRankAll: cand.countryRankAll,
+            countryRankPublic: cand.countryRankPublic,
+            countryRankCommits: cand.countryRankCommits,
+            accountType: 'User',
+            contributionSource: 'github_graphql',
+            dataQuality: 'verified',
+            statsUpdatedAt: now,
+            lastFetchedAt: now,
+            isActive: true,
+          },
+          $setOnInsert: {
+            githubCreatedAt: new Date('2020-01-01'),
+            githubUpdatedAt: now,
+          },
+        },
+        upsert: true,
+      },
+    }));
+
+    if (bulkOps.length > 0) {
+      await User.bulkWrite(bulkOps, { ordered: false });
+    }
 
     const durationSec = Math.round((Date.now() - startTime) / 1000);
-    logger.info(`✅ [GitHubRankingService] Successfully generated snapshot for '${region}' in ${durationSec}s: Ranked ${snapshotRankings.length} developers, Min followers: ${minimumFollowers}`);
+    logger.info(`[RankingEngine] Snapshot complete for '${region}' in ${durationSec}s (ranked=${topRanked.length}, flagged=${flagged.length}, minFollowers=${minimumFollowers}, failedSubBatches=${failedSubBatches})`);
 
-    return snapshot;
+    return { snapshot, topRanked, flagged };
   }
 
   /**

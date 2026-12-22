@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] sync-weekly.js
 /**
  * Standalone weekly sync script for GitHub Actions / Cron
  * Can be executed via: node frontend/scripts/sync-weekly.js

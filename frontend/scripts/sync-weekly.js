@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] sync-weekly.js
 /**
  * Weekly regional snapshot + stale profile sync for GitHub Actions / Cron.
  * Usage: node scripts/sync-weekly.js

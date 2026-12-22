@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] githubRankingService.js
 const GitHubService = require('./githubService');
 const User = require('../models/User');
 const RankingSnapshot = require('../models/RankingSnapshot');

@@ -39,13 +39,8 @@ class LeaderboardController {
       cacheKey,
       async () => {
         // Build query based on category (strictly individual, non-anomalous developers)
-        const query = {
-          isActive: true,
-          accountType: { $ne: 'Organization' },
-          dataQuality: { $ne: 'unverified' },
-          totalContributions: { $lte: 200000 },
-          $nor: [{ totalCommits: { $gt: 30000 }, followers: { $lt: 200 } }],
-        };
+        const GitHubRankingService = require('../services/githubRankingService');
+        const query = GitHubRankingService.getNonSpamMongoFilter();
         
         if (location) {
           query.location = { $regex: location, $options: 'i' };
@@ -614,13 +609,7 @@ class LeaderboardController {
 
     const GitHubRankingService = require('../services/githubRankingService');
     const isAnomalousUser = GitHubRankingService.isSpamAnomaly(user);
-    const nonSpamFilter = {
-      isActive: true,
-      accountType: { $ne: 'Organization' },
-      dataQuality: { $ne: 'unverified' },
-      totalContributions: { $lte: 200000 },
-      $nor: [{ totalCommits: { $gt: 30000 }, followers: { $lt: 200 } }],
-    };
+    const nonSpamFilter = GitHubRankingService.getNonSpamMongoFilter();
 
     const total = await User.countDocuments(nonSpamFilter);
     const MIN_USERS = 5;

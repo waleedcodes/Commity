@@ -43,13 +43,7 @@ class AnalyticsController {
           // Total statistics (excluding organizations and anomalous bot accounts)
           User.aggregate([
             {
-              $match: {
-                isActive: true,
-                accountType: { $ne: 'Organization' },
-                dataQuality: { $ne: 'unverified' },
-                totalContributions: { $lte: 200000 },
-                $nor: [{ totalCommits: { $gt: 30000 }, followers: { $lt: 200 } }],
-              }
+              $match: require('../services/githubRankingService').getNonSpamMongoFilter()
             },
             {
               $group: {

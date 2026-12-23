@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- feat(frontend): implement core functionality for HeroSearch.js (`fef39d9`)
+- feat(frontend): scaffold structure and imports for HeroSearch.js (`02a2ff6`)
+- feat(frontend): implement core functionality for CompareLauncher.js (`1c237d2`)
+
+### Changed
+- refactor(frontend): finalize implementation and exports for HeroSearch.js (`9094bed`)
+- refactor(frontend): finalize implementation and exports for CompareLauncher.js (`6e596e6`)
+
+### Added
 - feat(scripts): implement core functionality for sync-server.sh (`c584896`)
 - feat(scripts): scaffold structure and imports for sync-server.sh (`5b86b19`)
 - feat(ui): implement core functionality for DataPrimitives.js (`11d18ab`)

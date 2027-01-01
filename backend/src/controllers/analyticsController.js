@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] analyticsController.js
+// [Commity Phase 2: Implement] analyticsController.js
 const { asyncHandler } = require('../middleware/errorHandler');
 const { ErrorFactory } = require('../middleware/errorHandler');
 const User = require('../models/User');
@@ -801,7 +801,18 @@ class AnalyticsController {
             name: user.name,
             avatarUrl: user.avatarUrl,
             location: user.location,
-            followers: user.followers,
+            followers: user.followers || 0,
+            countryRank: user.countryRankAll || user.countryRank || null,
+            totalContributions: user.totalContributions || 0,
+            publicContributions: user.publicContributions || 0,
+            privateContributions: user.privateContributions || 0,
+            totalCommits: user.totalCommits || 0,
+            totalPullRequests: user.totalPullRequests || 0,
+            totalIssues: user.totalIssues || 0,
+            totalReviews: user.totalReviews || 0,
+            publicRepos: user.publicRepos || 0,
+            longestStreak: user.longestStreak || 0,
+            topLanguages: (user.topLanguages || []).slice(0, 8),
             period: periodStats,
             lifetime: {
               commits: user.totalCommits || 0,
@@ -809,6 +820,8 @@ class AnalyticsController {
               issues: user.totalIssues || 0,
               reviews: user.totalReviews || 0,
               contributions: user.totalContributions || 0,
+              publicContributions: user.publicContributions || 0,
+              privateContributions: user.privateContributions || 0,
               publicRepos: user.publicRepos || 0,
               streak: user.longestStreak || 0,
             },
@@ -1225,6 +1238,56 @@ class AnalyticsController {
     res.json({
       success: true,
       data: stats,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  /**
+   * @desc    Inspect any GitHub repository's health & PR bottleneck diagnostics
+   * @route   GET /api/analytics/repo?repo=owner/name
+   * @access  Public
+   */
+  static getRepoHealth = asyncHandler(async (req, res) => {
+    const { repo, owner, name } = req.query;
+    let targetOwner = owner;
+    let targetName = name;
+
+    if (repo && repo.includes('/')) {
+      const parts = repo.replace(/^https?:\/\/github\.com\//i, '').split('/').filter(Boolean);
+      targetOwner = parts[0];
+      targetName = parts[1];
+    }
+
+    if (!targetOwner || !targetName) {
+      throw ErrorFactory.badRequest('Provide ?repo=owner/name or ?owner=...&name=...');
+    }
+
+    const githubService = new GitHubService();
+    const data = await githubService.getRepoHealthAndPRMetrics(targetOwner, targetName);
+    res.json({
+      success: true,
+      data,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  /**
+   * @desc    Discover unclaimed open-source "good first issue" tasks
+   * @route   GET /api/explore/issues
+   * @access  Public
+   */
+  static exploreIssues = asyncHandler(async (req, res) => {
+    const { language = 'all', q = '', page = 1, limit = 24 } = req.query;
+    const githubService = new GitHubService();
+    const data = await githubService.searchGoodFirstIssues({
+      language,
+      query: q,
+      perPage: limit,
+      page,
+    });
+    res.json({
+      success: true,
+      data,
       timestamp: new Date().toISOString(),
     });
   });

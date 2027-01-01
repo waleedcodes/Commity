@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { Copy, Check } from 'lucide-react';
 import { SectionHeader } from '../ui/DataPrimitives';
 
@@ -72,10 +73,13 @@ export default function BadgeGenerator() {
         </div>
 
         <div className="rounded-md border border-border bg-background px-4 py-6 flex items-center justify-center">
-          <img
+          <Image
             src={badgeUrl}
             alt={`Commity badge for ${cleanUser}`}
-            className="h-7"
+            width={320}
+            height={26}
+            unoptimized
+            className="h-7 w-auto"
           />
         </div>
 

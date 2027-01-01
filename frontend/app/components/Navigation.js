@@ -1,8 +1,9 @@
-// [Commity Phase 1: Prepare] Navigation.js
+// [Commity Phase 2: Implement] Navigation.js
 'use client';
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { Search, Moon, Sun, Menu, X } from 'lucide-react';
 import CommandPalette from './CommandPalette';
@@ -12,6 +13,7 @@ const NAV_ITEMS = [
   { name: 'Overview', href: '/' },
   { name: 'Leaderboard', href: '/leaderboard' },
   { name: 'Developers', href: '/profile' },
+  { name: 'Explore OSS', href: '/explore' },
   { name: 'Compare', href: '/analytics' },
   { name: 'Dashboard', href: '/dashboard' },
   { name: 'Wrapped', href: '/wrapped' },
@@ -137,9 +139,12 @@ export default function Navigation() {
               href={`/profile/${currentUser.username}`}
               className="inline-flex items-center gap-1.5 h-8 pl-1 pr-2.5 rounded-md border border-border bg-card hover:border-ring transition-colors"
             >
-              <img
+              <Image
                 src={currentUser.avatar}
                 alt={currentUser.username}
+                width={20}
+                height={20}
+                unoptimized
                 className="h-5 w-5 rounded-full object-cover bg-secondary"
               />
               <span className="hidden lg:inline text-xs font-mono text-foreground max-w-[100px] truncate">

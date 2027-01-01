@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] BadgeGenerator.js
 'use client';
 
 import { useState, useEffect } from 'react';

@@ -960,6 +960,100 @@ class UserController {
     res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
     return res.send(svg);
   });
+
+  /**
+   * @desc    Generate embeddable Proof-of-Work SVG card for GitHub READMEs & portfolios
+   * @route   GET /api/users/:username/card.svg?theme=dark|light
+   * @access  Public
+   */
+  static getUserCardSvg = asyncHandler(async (req, res) => {
+    const { username } = req.params;
+    const { theme = 'dark' } = req.query;
+    const cleanUsername = (username || '').toLowerCase().trim();
+    const user = await User.findByUsername(cleanUsername);
+
+    const isLight = theme === 'light';
+    const bg = isLight ? '#ffffff' : '#09090b';
+    const surface = isLight ? '#f4f4f5' : '#111113';
+    const border = isLight ? '#e4e4e7' : '#27272a';
+    const fg = isLight ? '#09090b' : '#fafafa';
+    const muted = isLight ? '#71717a' : '#a1a1aa';
+    const accent = isLight ? '#059669' : '#10b981';
+
+    const esc = (s) =>
+      String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const handle = esc(user?.username || cleanUsername || 'developer');
+    const displayName = esc((user?.name || handle).slice(0, 26));
+    const isPk = user && (user.location || '').toLowerCase().includes('pakistan');
+    const countryRank = user?.countryRankAll || user?.countryRank || null;
+    const rankLabel = countryRank ? `#${countryRank}${isPk ? ' PK' : ''}` : 'Unranked';
+
+    const total = Number(user?.totalContributions || 0).toLocaleString();
+    const publicC = Number(user?.publicContributions || 0).toLocaleString();
+    const collab = Number((user?.totalPullRequests || 0) + (user?.totalReviews || 0)).toLocaleString();
+    const followers = Number(user?.followers || 0).toLocaleString();
+    const topLangs = (user?.topLanguages || []).slice(0, 3).map((l) => esc(l.name)).join(' · ') || 'No stack cached';
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="172" viewBox="0 0 460 172" fill="none">
+  <rect x="0.5" y="0.5" width="459" height="171" rx="8" fill="${bg}" stroke="${border}" />
+  <text x="20" y="30" fill="${fg}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="600">${displayName}</text>
+  <text x="20" y="47" fill="${muted}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">@${handle}</text>
+
+  <rect x="348" y="18" width="92" height="22" rx="4" fill="${surface}" stroke="${border}" />
+  <text x="394" y="32.5" text-anchor="middle" fill="${countryRank ? accent : muted}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11" font-weight="600">${esc(rankLabel)}</text>
+
+  <line x1="20" y1="62" x2="440" y2="62" stroke="${border}" />
+
+  <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+    <text x="20" y="82" fill="${muted}" font-size="10">365D CONTRIBUTIONS</text>
+    <text x="20" y="102" fill="${accent}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="17" font-weight="700">${total}</text>
+
+    <text x="165" y="82" fill="${muted}" font-size="10">PUBLIC</text>
+    <text x="165" y="102" fill="${fg}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="17" font-weight="700">${publicC}</text>
+
+    <text x="275" y="82" fill="${muted}" font-size="10">PRS &amp; REVIEWS</text>
+    <text x="275" y="102" fill="${fg}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="17" font-weight="700">${collab}</text>
+
+    <text x="378" y="82" fill="${muted}" font-size="10">FOLLOWERS</text>
+    <text x="378" y="102" fill="${fg}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="17" font-weight="700">${followers}</text>
+  </g>
+
+  <line x1="20" y1="122" x2="440" y2="122" stroke="${border}" />
+  <text x="20" y="146" fill="${muted}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">Stack: ${topLangs}</text>
+  <text x="440" y="146" text-anchor="end" fill="${muted}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10">COMMITY</text>
+</svg>`;
+
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    return res.send(svg);
+  });
+
+  /**
+   * @desc    Get developer engineering signals & repository portfolio audit
+   * @route   GET /api/users/:username/audit
+   * @access  Public
+   */
+  static getUserAudit = asyncHandler(async (req, res) => {
+    const { username } = req.params;
+    const DeveloperInsightsService = require('../services/developerInsightsService');
+    const userService = new UserService();
+
+    let user = await User.findByUsername(username);
+    if (!user) {
+      user = await userService.syncUserProfile(username, false);
+    }
+
+    const audit = await DeveloperInsightsService.getUserAudit(user);
+    res.json({
+      success: true,
+      data: audit,
+      timestamp: new Date().toISOString(),
+    });
+  });
 }
 
 module.exports = UserController;

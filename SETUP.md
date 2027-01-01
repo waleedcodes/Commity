@@ -1,4 +1,3 @@
-<!-- [Commity Phase 2: Implement] SETUP.md -->
 # Setup Guide
 
 Run Commity locally either as a **unified Next.js app** (recommended — includes all UI pages and `/api/*` serverless routes) or with the standalone **Express backend**.

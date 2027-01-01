@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] userController.js
 const { asyncHandler } = require('../middleware/errorHandler');
 const { ErrorFactory } = require('../middleware/errorHandler');
 const GitHubService = require('../services/githubService');

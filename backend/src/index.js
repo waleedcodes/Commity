@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] index.js
+// [Commity Phase 2: Implement] index.js
 require('dotenv').config();
 
 const express = require('express');
@@ -77,6 +77,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.get('/api/platform/stats', require('./controllers/analyticsController').getPlatformStats);
+app.get('/api/explore/issues', require('./controllers/analyticsController').exploreIssues);
 
 app.use('*', notFound);
 app.use(errorHandler);

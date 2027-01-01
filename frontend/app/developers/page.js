@@ -87,3 +87,92 @@ export default function DevelopersApiPage() {
       ? `curl -s "${fullUrl}" | jq .`
       : `const res = await fetch("${fullUrl}", { next: { revalidate: 300 } });\nconst { data } = await res.json();`;
 
+  const cleanSvgUser = svgUser.trim().replace(/^@/, '') || 'waleedcodes';
+  const cardPath = `/api/users/${encodeURIComponent(cleanSvgUser)}/card.svg?theme=${svgTheme}`;
+  const cardMarkdown = `[![${cleanSvgUser} Commity Card](${origin}${cardPath})](${origin}/profile/${encodeURIComponent(cleanSvgUser)})`;
+
+  const copyText = async (text, setter) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setter(true);
+      setTimeout(() => setter(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
+      <SectionHeader
+        kicker="Developer API"
+        title="Public JSON API & README embeds"
+        description="Use Commity inside your portfolio, CLI tools, or README without managing GitHub OAuth or rate limits. All GET endpoints are cached and single-flight deduplicated."
+      />
+
+      {/* Interactive API Playground */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-5 space-y-2">
+          {ENDPOINTS.map((ep) => {
+            const active = ep.id === selected.id;
+            return (
+              <button
+                key={ep.id}
+                type="button"
+                onClick={() => setSelected(ep)}
+                className={cn(
+                  'w-full text-left rounded-lg border p-3.5 transition-colors cursor-pointer space-y-1',
+                  active
+                    ? 'border-foreground bg-card'
+                    : 'border-border bg-card/50 hover:border-ring'
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
+                    {ep.method}
+                  </span>
+                  <span className="font-mono text-xs text-foreground truncate">{ep.path}</span>
+                </div>
+                <div className="text-xs font-medium text-foreground">{ep.title}</div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">{ep.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="lg:col-span-7 rounded-lg border border-border bg-card overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-border bg-secondary/30">
+            <div className="flex items-center gap-2 min-w-0">
+              <Terminal className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+              <span className="font-mono text-xs text-foreground truncate">{selected.path}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => runEndpoint(selected)}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded bg-primary text-primary-foreground text-[11px] font-medium hover:opacity-90 disabled:opacity-60 shrink-0 cursor-pointer"
+            >
+              <Play className="w-3 h-3" />
+              <span>{loading ? 'Running...' : 'Test live'}</span>
+            </button>
+          </div>
+
+          <div className="px-4 py-3 border-b border-border space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="inline-flex rounded border border-border bg-background p-0.5">
+                {['curl', 'javascript'].map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setSnippetTab(t)}
+                    className={cn(
+                      'px-2.5 py-0.5 rounded text-[11px] font-mono cursor-pointer',
+                      snippetTab === t ? 'bg-secondary text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => copyText(codeSnippet, setCopiedCode)}

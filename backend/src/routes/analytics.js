@@ -99,6 +99,10 @@ router.post('/compare',
  * @desc    Get detailed analytics for a specific user
  * @access  Public
  */
+router.get('/repo',
+  AnalyticsController.getRepoHealth
+);
+
 router.get('/user/:username',
   validateGitHubUsername,
   validateAnalyticsQuery,

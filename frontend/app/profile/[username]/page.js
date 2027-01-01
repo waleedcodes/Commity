@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, use } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
@@ -17,15 +18,20 @@ import {
   GitFork,
   Search,
   AlertCircle,
+  ShieldCheck,
+  AlertTriangle,
+  CheckCircle2,
 } from 'lucide-react';
 import { apiService } from '../../services/api';
 import { useUser, useUserActivity, useUserRepositories, useUserStreak } from '../../hooks/useUsers';
 import { formatNumber, formatDate, formatRelativeTime } from '../../utils/helpers';
 import { StatTile, RankBadge, EmptyState } from '../../components/ui/DataPrimitives';
+import ContributionHeatmap from '../../components/ContributionHeatmap';
 import { cn } from '@/lib/utils';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'audit', label: 'Audit & Signals' },
   { id: 'repositories', label: 'Repositories' },
   { id: 'activity', label: 'Activity' },
   { id: 'badges', label: 'README Badges' },
@@ -47,11 +53,16 @@ export default function UserProfilePage({ params }) {
   const [repoSearch, setRepoSearch] = useState('');
   const [repoSort, setRepoSort] = useState('stars');
 
-  const [badgeType, setBadgeType] = useState('rank');
+  const [badgeType, setBadgeType] = useState('card');
+  const [badgeTheme, setBadgeTheme] = useState('dark');
   const [badgeFormat, setBadgeFormat] = useState('markdown');
   const [copiedBadge, setCopiedBadge] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [copiedProof, setCopiedProof] = useState(false);
   const [origin, setOrigin] = useState('https://commity.app');
+
+  const [audit, setAudit] = useState(null);
+  const [auditLoading, setAuditLoading] = useState(false);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -61,6 +72,25 @@ export default function UserProfilePage({ params }) {
   const { streak } = useUserStreak(resolvedUsername);
   const { repositories, loading: reposLoading } = useUserRepositories(resolvedUsername);
   const { activity, loading: activityLoading } = useUserActivity(resolvedUsername);
+
+  useEffect(() => {
+    if (!user?.username && !resolvedUsername) return;
+    let active = true;
+    const handle = user?.username || resolvedUsername;
+    setAuditLoading(true);
+    apiService
+      .get(`/users/${encodeURIComponent(handle)}/audit`)
+      .then((res) => {
+        if (active && res?.data) setAudit(res.data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setAuditLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.username, resolvedUsername]);
 
   const triggerSync = useCallback(async () => {
     if (!resolvedUsername) return;
@@ -125,14 +155,17 @@ export default function UserProfilePage({ params }) {
   }, [repositories, repoSearch, repoSort]);
 
   const badgePath =
-    badgeType === 'rank'
+    badgeType === 'card'
+      ? `/api/users/${encodeURIComponent(userHandle)}/card.svg?theme=${badgeTheme}`
+      : badgeType === 'rank'
       ? `/api/users/${encodeURIComponent(userHandle)}/badge.svg`
       : `/api/users/${encodeURIComponent(userHandle)}/streak.svg`;
   const fullBadgeUrl = `${origin}${badgePath}`;
   const profileUrl = `${origin}/profile/${encodeURIComponent(userHandle)}`;
+  const badgeLabel = badgeType === 'card' ? 'Card' : badgeType === 'rank' ? 'Rank' : 'Streak';
   const badgeSnippet =
     badgeFormat === 'markdown'
-      ? `[![Commity ${badgeType === 'rank' ? 'Rank' : 'Streak'}](${fullBadgeUrl})](${profileUrl})`
+      ? `[![Commity ${badgeLabel}](${fullBadgeUrl})](${profileUrl})`
       : `<a href="${profileUrl}"><img src="${fullBadgeUrl}" alt="Commity ${userHandle}" /></a>`;
 
   const copyText = async (text, setter) => {
@@ -211,9 +244,12 @@ export default function UserProfilePage({ params }) {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6 pb-8 border-b border-border">
         <div className="flex items-start gap-5">
-          <img
+          <Image
             src={user.avatarUrl || `https://github.com/${userHandle}.png?size=160`}
             alt={userHandle}
+            width={96}
+            height={96}
+            unoptimized
             className="h-20 w-20 sm:h-24 sm:w-24 rounded-full border border-border object-cover bg-secondary shrink-0"
           />
           <div className="space-y-2 min-w-0">
@@ -390,8 +426,18 @@ export default function UserProfilePage({ params }) {
 
       {/* Tab Content */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
+        <div className="space-y-6">
+          <ContributionHeatmap
+            calendar={
+              Array.isArray(user.contributionCalendar) && user.contributionCalendar.length > 0
+                ? user.contributionCalendar
+                : audit?.calendar || []
+            }
+            signals={audit?.signals}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 space-y-6">
             {/* Breakdown */}
             <div className="rounded-lg border border-border bg-card overflow-hidden">
               <div className="px-4 py-3 border-b border-border">
@@ -498,15 +544,195 @@ export default function UserProfilePage({ params }) {
                 </button>
               </div>
               <div className="rounded-md border border-border bg-background p-4 flex justify-center">
-                <img
+                <Image
                   src={`/api/users/${encodeURIComponent(userHandle)}/badge.svg`}
                   alt={`${userHandle} Commity rank badge`}
-                  className="h-7"
+                  width={320}
+                  height={26}
+                  unoptimized
+                  className="h-7 w-auto"
                 />
               </div>
             </div>
           </div>
+          </div>
         </div>
+      )}
+
+      {activeTab === 'audit' && (
+        auditLoading && !audit ? (
+          <div className="rounded-lg border border-border bg-card p-10 text-center font-mono text-xs text-muted-foreground">
+            Auditing repositories and engineering signals...
+          </div>
+        ) : !audit ? (
+          <EmptyState
+            icon={ShieldCheck}
+            title="Audit unavailable"
+            description="Sync the profile first to run engineering signal & portfolio checks."
+          />
+        ) : (
+          <div className="space-y-6">
+            {/* Signals summary + Copy Proof-of-Work */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">Verified engineering signals</h2>
+                <p className="text-xs text-muted-foreground">
+                  Metrics computed directly from GitHub GraphQL calendar, PR reviews, and {audit.portfolio.originalRepos} original repositories.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const md = [
+                    `### @${userHandle} — Verified GitHub Engineering Signals`,
+                    `- **365-Day Contributions:** ${Number(totalContribs).toLocaleString()} (${audit.signals.activeDays365} active days, ${audit.signals.consistencyPct}% weekly consistency)`,
+                    `- **PRs & Reviews:** ${audit.signals.pullRequests} PRs · ${audit.signals.codeReviews} code reviews (${audit.signals.collaborationRatioPct}% collaboration ratio)`,
+                    `- **Portfolio:** ${audit.portfolio.originalRepos} original repositories`,
+                    countryRankAll ? `- **Regional Standing:** #${countryRankAll}${isPakistan ? ' Pakistan' : ''}` : null,
+                    `Source: ${profileUrl}`,
+                  ].filter(Boolean).join('\n');
+                  copyText(md, setCopiedProof);
+                }}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border bg-card text-xs font-medium text-foreground hover:bg-secondary shrink-0 cursor-pointer"
+              >
+                {copiedProof ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedProof ? 'Copied Markdown' : 'Copy Proof-of-Work'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <StatTile
+                label="Collab & review ratio"
+                value={`${audit.signals.collaborationRatioPct}%`}
+                meta={`${audit.signals.pullRequests} PRs · ${audit.signals.codeReviews} reviews`}
+                accent
+              />
+              <StatTile
+                label="Weekly consistency"
+                value={`${audit.signals.consistencyPct}%`}
+                meta={`${audit.signals.activeWeeks} / ${audit.signals.totalWeeks} active weeks`}
+              />
+              <StatTile
+                label="Weekday vs weekend"
+                value={`${audit.signals.weekdaySharePct}% / ${audit.signals.weekendSharePct}%`}
+                meta="Cadence split"
+              />
+              <StatTile
+                label="Original repos"
+                value={audit.portfolio.originalRepos}
+                meta={`${audit.portfolio.forkedRepos} forks · ${audit.portfolio.archivedRepos} archived`}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Showcase Candidates */}
+              <div className="rounded-lg border border-border bg-card overflow-hidden">
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-foreground">Top showcase-ready repos</h3>
+                  <span className="text-[11px] font-mono text-muted-foreground">original, non-archived</span>
+                </div>
+                {audit.portfolio.showcaseCandidates.length === 0 ? (
+                  <div className="p-6 text-xs text-muted-foreground">No original active repositories found.</div>
+                ) : (
+                  <div className="divide-y divide-border">
+                    {audit.portfolio.showcaseCandidates.map((repo) => (
+                      <div key={repo.name} className="p-4 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <a
+                            href={repo.htmlUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sm font-mono font-semibold text-foreground hover:underline inline-flex items-center gap-1"
+                          >
+                            <span>{repo.name}</span>
+                            <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                          </a>
+                          <div className="flex items-center gap-2 text-[11px] font-mono text-muted-foreground tabular-nums">
+                            <span>{repo.stargazersCount}★</span>
+                            <span>{repo.completenessPct}% docs/meta</span>
+                          </div>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {repo.description || 'No description provided.'}
+                        </p>
+                        <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono">
+                          {repo.language && (
+                            <span className="px-1.5 py-0.5 rounded border border-border bg-secondary text-foreground">
+                              {repo.language}
+                            </span>
+                          )}
+                          {repo.license ? (
+                            <span className="px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                              {repo.license}
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                              No license
+                            </span>
+                          )}
+                          <Link
+                            href={`/explore?tab=repo&repo=${encodeURIComponent(`${userHandle}/${repo.name}`)}`}
+                            className="ml-auto text-muted-foreground hover:text-foreground underline underline-offset-4"
+                          >
+                            PR audit →
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Actionable Blind Spots */}
+              <div className="rounded-lg border border-border bg-card overflow-hidden">
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-foreground">Portfolio cleanup checklist</h3>
+                  <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                    {audit.portfolio.recommendations.length} items
+                  </span>
+                </div>
+                {audit.portfolio.recommendations.length === 0 ? (
+                  <div className="p-6 text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>All active original repositories have descriptions, licenses, and topics.</span>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border">
+                    {audit.portfolio.recommendations.map((rec) => (
+                      <div key={rec.id} className="p-4 space-y-2">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle className={cn(
+                            'w-4 h-4 mt-0.5 shrink-0',
+                            rec.severity === 'warn' ? 'text-amber-500' : 'text-muted-foreground'
+                          )} />
+                          <div className="space-y-1 min-w-0">
+                            <div className="text-xs font-semibold text-foreground">{rec.title}</div>
+                            <p className="text-xs text-muted-foreground leading-relaxed">{rec.action}</p>
+                            {rec.repos?.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {rec.repos.map((r) => (
+                                  <a
+                                    key={r.name}
+                                    href={r.htmlUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-1.5 py-0.5 rounded border border-border bg-secondary/60 hover:bg-secondary font-mono text-[10px] text-foreground"
+                                  >
+                                    {r.name}
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )
       )}
 
       {activeTab === 'repositories' && (
@@ -548,17 +774,20 @@ export default function UserProfilePage({ params }) {
           ) : (
             <div className="rounded-lg border border-border bg-card divide-y divide-border overflow-hidden">
               {filteredRepos.map((repo) => (
-                <a
+                <div
                   key={repo.id || repo.name}
-                  href={repo.htmlUrl || repo.html_url || `https://github.com/${userHandle}/${repo.name}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 hover:bg-secondary/40 transition-colors"
                 >
                   <div className="min-w-0 space-y-1">
-                    <div className="text-sm font-mono font-medium text-foreground truncate">
-                      {repo.name}
-                    </div>
+                    <a
+                      href={repo.htmlUrl || repo.html_url || `https://github.com/${userHandle}/${repo.name}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm font-mono font-medium text-foreground hover:underline truncate inline-flex items-center gap-1.5"
+                    >
+                      <span>{repo.name}</span>
+                      <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                    </a>
                     {repo.description && (
                       <p className="text-xs text-muted-foreground line-clamp-1">{repo.description}</p>
                     )}
@@ -571,8 +800,14 @@ export default function UserProfilePage({ params }) {
                     <span className="inline-flex items-center gap-1">
                       <GitFork className="w-3 h-3" /> {repo.forks ?? repo.forksCount ?? repo.forks_count ?? 0}
                     </span>
+                    <Link
+                      href={`/explore?tab=repo&repo=${encodeURIComponent(`${userHandle}/${repo.name}`)}`}
+                      className="px-2 py-0.5 rounded border border-border bg-background hover:bg-secondary text-foreground text-[10px]"
+                    >
+                      PR audit
+                    </Link>
                   </div>
-                </a>
+                </div>
               ))}
             </div>
           )}
@@ -613,6 +848,7 @@ export default function UserProfilePage({ params }) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="inline-flex rounded-md border border-border bg-background p-0.5 self-start">
               {[
+                { id: 'card', label: 'Proof-of-Work Card' },
                 { id: 'rank', label: 'Rank badge' },
                 { id: 'streak', label: 'Streak card' },
               ].map((t) => (
@@ -630,25 +866,51 @@ export default function UserProfilePage({ params }) {
               ))}
             </div>
 
-            <div className="inline-flex rounded-md border border-border bg-background p-0.5 self-start">
-              {['markdown', 'html'].map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setBadgeFormat(f)}
-                  className={cn(
-                    'px-3 py-1.5 rounded text-xs font-medium capitalize transition-colors cursor-pointer',
-                    badgeFormat === f ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  {f}
-                </button>
-              ))}
+            <div className="flex items-center gap-2 self-start">
+              {badgeType === 'card' && (
+                <div className="inline-flex rounded-md border border-border bg-background p-0.5">
+                  {['dark', 'light'].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setBadgeTheme(t)}
+                      className={cn(
+                        'px-2.5 py-1.5 rounded text-xs font-medium capitalize transition-colors cursor-pointer',
+                        badgeTheme === t ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="inline-flex rounded-md border border-border bg-background p-0.5">
+                {['markdown', 'html'].map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setBadgeFormat(f)}
+                    className={cn(
+                      'px-3 py-1.5 rounded text-xs font-medium capitalize transition-colors cursor-pointer',
+                      badgeFormat === f ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           <div className="rounded-md border border-border bg-background p-8 flex items-center justify-center overflow-x-auto">
-            <img src={badgePath} alt={`Commity ${badgeType} for ${userHandle}`} className="max-w-full" />
+            <Image
+              src={badgePath}
+              alt={`Commity ${badgeType} for ${userHandle}`}
+              width={badgeType === 'rank' ? 320 : 460}
+              height={badgeType === 'rank' ? 26 : 172}
+              unoptimized
+              className={badgeType === 'rank' ? 'h-7 w-auto' : 'max-w-full h-auto'}
+            />
           </div>
 
           <div className="flex items-center gap-2">

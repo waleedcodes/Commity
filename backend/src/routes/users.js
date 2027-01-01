@@ -57,6 +57,11 @@ router.get('/:username/streak.svg',
   UserController.getUserStreakSvg
 );
 
+router.get('/:username/card.svg',
+  validateGitHubUsername,
+  UserController.getUserCardSvg
+);
+
 /**
  * @route   GET /api/users/:username/streak
  * @desc    Get authentic GitHub contribution streak statistics
@@ -96,6 +101,11 @@ router.get('/:username',
 router.post('/:username/sync',
   validateGitHubUsername,
   UserController.syncUserProfile
+);
+
+router.get('/:username/audit',
+  validateGitHubUsername,
+  UserController.getUserAudit
 );
 
 /**

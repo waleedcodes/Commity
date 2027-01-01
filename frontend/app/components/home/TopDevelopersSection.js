@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { SectionHeader } from '../ui/DataPrimitives';
 import { formatNumber } from '@/app/utils/helpers';
 
@@ -42,9 +43,12 @@ export default function TopDevelopersSection({ developers, isLoading }) {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <img
+                      <Image
                         src={dev.avatarUrl || dev.avatar || `https://github.com/${handle}.png?size=96`}
                         alt={handle}
+                        width={40}
+                        height={40}
+                        unoptimized
                         className="h-10 w-10 rounded-full object-cover border border-border bg-secondary shrink-0"
                       />
                       <div className="min-w-0">

@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [master, working]
+  pull_request:
+    branches: [master, working]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install backend dependencies & run Jest
+        working-directory: backend
+        run: npm ci && npm test
+
+      - name: Verify backend/src to frontend/server parity
+        run: |
+          chmod +x scripts/sync-server.sh
+          ./scripts/sync-server.sh
+          git diff --exit-code frontend/server
+
+      - name: Install frontend dependencies, lint & build
+        working-directory: frontend
+        run: npm ci && npm run lint && npm run build

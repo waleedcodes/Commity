@@ -2,6 +2,7 @@
 
 import { useState, useMemo, Suspense } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Search, Download, RefreshCw, Users, ArrowUpRight } from 'lucide-react';
 import { useLeaderboard } from '../hooks/useLeaderboard';
@@ -256,9 +257,12 @@ function LeaderboardContent() {
                   </div>
 
                   <div className="col-span-7 md:col-span-4 flex items-center gap-3 min-w-0">
-                    <img
+                    <Image
                       src={user.avatarUrl || `https://github.com/${handle}.png?size=64`}
                       alt={handle}
+                      width={32}
+                      height={32}
+                      unoptimized
                       className="h-8 w-8 rounded-full object-cover border border-border bg-secondary shrink-0"
                     />
                     <div className="min-w-0">

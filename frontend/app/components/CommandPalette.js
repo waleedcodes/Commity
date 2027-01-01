@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import {
   Search,
   Users,
@@ -14,6 +15,8 @@ import {
   Moon,
   X,
   Sparkles,
+  Compass,
+  Terminal,
 } from 'lucide-react';
 
 const QUICK_DEVELOPERS = [
@@ -30,7 +33,9 @@ const QUICK_DEVELOPERS = [
 const PLATFORM_NAV = [
   { name: 'Overview', href: '/', icon: Home, desc: 'Platform summary and live explorer' },
   { name: 'Leaderboard', href: '/leaderboard', icon: Trophy, desc: 'Verified regional rankings' },
-  { name: 'Developers', href: '/profile', icon: Users, desc: 'Directory and streak studio' },
+  { name: 'Developers', href: '/profile', icon: Users, desc: 'Directory filtered by country and stack' },
+  { name: 'Explore OSS', href: '/explore', icon: Compass, desc: 'Unclaimed good-first-issues & repo PR health' },
+  { name: 'Developer API', href: '/developers', icon: Terminal, desc: 'Public JSON endpoints & SVG embed cards' },
   { name: 'Compare', href: '/analytics', icon: GitCompareArrows, desc: 'Side-by-side developer metrics' },
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, desc: 'System metrics and activity' },
   { name: 'Wrapped', href: '/wrapped', icon: Sparkles, desc: 'Annual contribution report' },
@@ -181,9 +186,12 @@ export default function CommandPalette({ isOpen, onClose, onToggleDarkMode }) {
                     className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-secondary text-left transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-2.5">
-                      <img
+                      <Image
                         src={`https://github.com/${dev.username}.png?size=48`}
                         alt={dev.username}
+                        width={20}
+                        height={20}
+                        unoptimized
                         className="h-5 w-5 rounded-full object-cover bg-secondary"
                       />
                       <span className="text-xs font-medium text-foreground">{dev.name}</span>

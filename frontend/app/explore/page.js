@@ -170,3 +170,175 @@ function ExploreContent() {
                   className="h-9 w-full sm:w-56 pl-8 pr-3 rounded-md border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
                 />
               </div>
+              <button
+                type="submit"
+                className="h-9 px-3.5 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:opacity-90 cursor-pointer"
+              >
+                Search
+              </button>
+            </form>
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
+            <span>
+              Filter: label:&quot;good first issue&quot; state:open archived:false comments:&lt;3
+            </span>
+            {!issuesLoading && <span>{issuesTotal.toLocaleString()} matching issues</span>}
+          </div>
+
+          <div className="rounded-lg border border-border bg-card overflow-hidden">
+            {issuesLoading ? (
+              <LoadingRows count={8} />
+            ) : issuesError ? (
+              <div className="p-6">
+                <EmptyState icon={AlertCircle} title="Search failed" description={issuesError} />
+              </div>
+            ) : issues.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={Search}
+                  title="No unclaimed issues found"
+                  description="Try broadening the keyword or switching language."
+                />
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {issues.map((issue) => (
+                  <div
+                    key={issue.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 hover:bg-secondary/40 transition-colors"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {issue.repoFullName}
+                        </span>
+                        {issue.comments === 0 && (
+                          <span className="px-1.5 py-0.5 rounded font-mono text-[10px] border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                            0 comments · unclaimed
+                          </span>
+                        )}
+                        {issue.comments > 0 && (
+                          <span className="px-1.5 py-0.5 rounded font-mono text-[10px] border border-border bg-secondary text-muted-foreground">
+                            {issue.comments} {issue.comments === 1 ? 'comment' : 'comments'}
+                          </span>
+                        )}
+                      </div>
+                      <a
+                        href={issue.htmlUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block text-sm font-medium text-foreground hover:underline underline-offset-4 truncate"
+                      >
+                        #{issue.number} {issue.title}
+                      </a>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 text-xs">
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {formatRelativeTime(issue.updatedAt)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRepoInput(issue.repoFullName);
+                          handleTabSwitch('repo');
+                          inspectRepo(issue.repoFullName);
+                        }}
+                        className="px-2.5 py-1 rounded border border-border bg-background hover:bg-secondary text-[11px] font-medium text-foreground cursor-pointer"
+                      >
+                        Audit repo
+                      </button>
+                      <a
+                        href={issue.htmlUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-primary text-primary-foreground text-[11px] font-medium hover:opacity-90"
+                      >
+                        <span>Open</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: REPO HEALTH & PR DIAGNOSTICS */}
+      {activeTab === 'repo' && (
+        <div className="space-y-6">
+          <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                inspectRepo(repoInput);
+              }}
+              className="flex flex-col sm:flex-row gap-2"
+            >
+              <input
+                type="text"
+                value={repoInput}
+                onChange={(e) => setRepoInput(e.target.value)}
+                placeholder="owner/repository (e.g. vercel/next.js)"
+                className="flex-1 h-10 px-3 rounded-md border border-border bg-background text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+              />
+              <button
+                type="submit"
+                disabled={repoLoading}
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:opacity-90 disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5', repoLoading && 'animate-spin')} />
+                <span>{repoLoading ? 'Inspecting...' : 'Inspect repo'}</span>
+              </button>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-muted-foreground">Presets:</span>
+              {REPO_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setRepoInput(preset);
+                    inspectRepo(preset);
+                  }}
+                  className="px-2 py-1 rounded border border-border bg-secondary/50 hover:bg-secondary font-mono text-[11px] text-foreground cursor-pointer"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {repoLoading ? (
+            <div className="rounded-lg border border-border bg-card p-10 text-center font-mono text-xs text-muted-foreground">
+              Querying GraphQL PR metrics and CI workflows...
+            </div>
+          ) : repoError ? (
+            <EmptyState icon={AlertCircle} title="Repository inspection failed" description={repoError} />
+          ) : repoData ? (
+            <div className="space-y-6">
+              {/* Repo overview */}
+              <div className="rounded-lg border border-border bg-card p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <a
+                      href={repoData.repo.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-lg font-mono font-semibold text-foreground hover:underline inline-flex items-center gap-1.5"
+                    >
+                      <span>{repoData.repo.fullName}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
+                    </a>
+                    {repoData.repo.primaryLanguage && (
+                      <span className="px-2 py-0.5 rounded border border-border bg-secondary text-[11px] font-mono">
+                        {repoData.repo.primaryLanguage}
+                      </span>
+                    )}
+                    {repoData.repo.license && (
+                      <span className="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[11px] font-mono">
+                        {repoData.repo.license}

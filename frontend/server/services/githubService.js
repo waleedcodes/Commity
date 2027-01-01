@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] githubService.js
+// [Commity Phase 2: Implement] githubService.js
 const { createGitHubClient, createGraphQLClient, withGitHubSlot, GITHUB_CONFIG } = require('../config/github');
 const logger = require('../utils/logger');
 const CacheManager = require('../utils/cache');
@@ -106,6 +106,10 @@ class GitHubService {
             forksCount: repo.forks_count,
             watchersCount: repo.watchers_count,
             size: repo.size,
+            license:
+              repo.license?.spdx_id && repo.license.spdx_id !== 'NOASSERTION'
+                ? repo.license.spdx_id
+                : repo.license?.name || null,
             defaultBranch: repo.default_branch,
             openIssuesCount: repo.open_issues_count,
             topics: repo.topics || [],
@@ -448,6 +452,290 @@ class GitHubService {
     } catch (error) {
       throw ErrorFactory.githubAPI(`Search failed: ${error.message}`, error.status);
     }
+  }
+
+  /**
+   * Search open, unclaimed "good first issue" opportunities on active non-archived GitHub repos.
+   * Uses `comments:<3` so contributors see genuinely open tasks rather than crowded threads.
+   */
+  async searchGoodFirstIssues({ language = '', query = '', perPage = 24, page = 1 } = {}) {
+    const safeLang = String(language || '').replace(/[^a-zA-Z0-9+#-]/g, '').trim();
+    const safeQuery = String(query || '').trim().slice(0, 80);
+    const safePage = Math.max(1, parseInt(page, 10) || 1);
+    const safePerPage = Math.min(40, Math.max(1, parseInt(perPage, 10) || 24));
+    const cacheKey = CacheManager.generateKey('good_first_issues', `${safeLang}_${safeQuery}_${safePage}_${safePerPage}`);
+
+    return CacheManager.getOrSet(
+      CACHE_KEYS.ANALYTICS,
+      cacheKey,
+      async () => {
+        const parts = [
+          'is:issue',
+          'is:open',
+          'label:"good first issue"',
+          'archived:false',
+          'comments:<3',
+        ];
+        if (safeLang && safeLang.toLowerCase() !== 'all') {
+          parts.push(`language:"${safeLang}"`);
+        }
+        if (safeQuery) {
+          parts.push(safeQuery);
+        }
+
+        const { data } = await withGitHubSlot(() =>
+          this.octokit.rest.search.issuesAndPullRequests({
+            q: parts.join(' '),
+            sort: 'updated',
+            order: 'desc',
+            per_page: safePerPage,
+            page: safePage,
+          })
+        );
+
+        const issues = (data.items || []).map((item) => {
+          const repoFullName = item.repository_url
+            ? item.repository_url.replace('https://api.github.com/repos/', '')
+            : '';
+          return {
+            id: item.id,
+            number: item.number,
+            title: item.title,
+            htmlUrl: item.html_url,
+            repoFullName,
+            contributeUrl: repoFullName ? `https://github.com/${repoFullName}/contribute` : item.html_url,
+            comments: item.comments || 0,
+            labels: (item.labels || []).map((l) => l.name).slice(0, 4),
+            author: item.user?.login || null,
+            createdAt: item.created_at,
+            updatedAt: item.updated_at,
+          };
+        });
+
+        return {
+          totalCount: Math.min(data.total_count || issues.length, 1000),
+          language: safeLang || 'all',
+          issues,
+        };
+      },
+      15 * 60
+    );
+  }
+
+  /**
+   * Inspect repository health & PR workflow bottlenecks in a single GraphQL query.
+   */
+  async getRepoHealthAndPRMetrics(owner, name) {
+    const cleanOwner = String(owner || '').replace(/[^a-zA-Z0-9-]/g, '').trim();
+    const cleanName = String(name || '').replace(/[^a-zA-Z0-9._-]/g, '').trim();
+    if (!cleanOwner || !cleanName) {
+      throw ErrorFactory.badRequest('Valid owner and repository name are required');
+    }
+
+    const cacheKey = CacheManager.generateKey('repo_health', `${cleanOwner}/${cleanName}`.toLowerCase());
+
+    return CacheManager.getOrSet(
+      CACHE_KEYS.ANALYTICS,
+      cacheKey,
+      async () => {
+        const query = `
+          query($owner: String!, $name: String!) {
+            repository(owner: $owner, name: $name) {
+              nameWithOwner
+              description
+              url
+              homepageUrl
+              stargazerCount
+              forkCount
+              isArchived
+              isFork
+              pushedAt
+              updatedAt
+              primaryLanguage { name }
+              licenseInfo { spdxId name }
+              defaultBranchRef { name }
+              repositoryTopics(first: 8) {
+                nodes { topic { name } }
+              }
+              openIssues: issues(states: OPEN) { totalCount }
+              openPRsCount: pullRequests(states: OPEN) { totalCount }
+              rootTree: object(expression: "HEAD:") {
+                ... on Tree {
+                  entries { name }
+                }
+              }
+              dependabot: object(expression: "HEAD:.github/dependabot.yml") {
+                oid
+              }
+              latestRelease {
+                tagName
+                publishedAt
+              }
+              workflows: object(expression: "HEAD:.github/workflows") {
+                ... on Tree {
+                  entries { name }
+                }
+              }
+              mergedPRs: pullRequests(states: MERGED, first: 30, orderBy: { field: UPDATED_AT, direction: DESC }) {
+                nodes {
+                  number
+                  title
+                  url
+                  createdAt
+                  mergedAt
+                  additions
+                  deletions
+                  changedFiles
+                  author { login }
+                  reviews(first: 10) {
+                    nodes {
+                      author { login }
+                      state
+                    }
+                  }
+                }
+              }
+              recentOpenPRs: pullRequests(states: OPEN, first: 25, orderBy: { field: UPDATED_AT, direction: DESC }) {
+                nodes {
+                  number
+                  title
+                  url
+                  createdAt
+                  updatedAt
+                  isDraft
+                  author { login }
+                }
+              }
+            }
+          }
+        `;
+
+        let res;
+        try {
+          res = await withGitHubSlot(() => this.graphql(query, { owner: cleanOwner, name: cleanName }));
+        } catch (err) {
+          if (err?.message?.includes('Could not resolve to a Repository')) {
+            throw ErrorFactory.notFound(`Repository '${cleanOwner}/${cleanName}' not found`);
+          }
+          throw ErrorFactory.githubAPI(`Failed to inspect repository: ${err.message}`);
+        }
+
+        const repo = res?.repository;
+        if (!repo) {
+          throw ErrorFactory.notFound(`Repository '${cleanOwner}/${cleanName}' not found`);
+        }
+
+        const mergedNodes = repo.mergedPRs?.nodes || [];
+        const mergeDurationsHours = [];
+        const prSizes = [];
+        let unreviewedMerges = 0;
+        const reviewerCounts = new Map();
+
+        for (const pr of mergedNodes) {
+          if (pr.createdAt && pr.mergedAt) {
+            const hrs = Math.max(0, (new Date(pr.mergedAt).getTime() - new Date(pr.createdAt).getTime()) / (1000 * 60 * 60));
+            mergeDurationsHours.push(hrs);
+          }
+          prSizes.push((pr.additions || 0) + (pr.deletions || 0));
+
+          const prAuthor = pr.author?.login?.toLowerCase() || '';
+          const humanReviews = (pr.reviews?.nodes || []).filter(
+            (rv) => rv.author?.login && rv.author.login.toLowerCase() !== prAuthor
+          );
+          if (humanReviews.length === 0) {
+            unreviewedMerges += 1;
+          }
+          const seenReviewersOnPr = new Set();
+          for (const rv of humanReviews) {
+            const login = rv.author.login;
+            if (!seenReviewersOnPr.has(login)) {
+              seenReviewersOnPr.add(login);
+              reviewerCounts.set(login, (reviewerCounts.get(login) || 0) + 1);
+            }
+          }
+        }
+
+        mergeDurationsHours.sort((a, b) => a - b);
+        const percentile = (sorted, p) => {
+          if (sorted.length === 0) return null;
+          const idx = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
+          return Number(sorted[idx].toFixed(1));
+        };
+
+        const avgPrSize =
+          prSizes.length > 0
+            ? Math.round(prSizes.reduce((s, v) => s + v, 0) / prSizes.length)
+            : null;
+
+        const now = Date.now();
+        const staleOpenPRs = (repo.recentOpenPRs?.nodes || [])
+          .filter((pr) => now - new Date(pr.updatedAt).getTime() > 14 * 24 * 60 * 60 * 1000)
+          .map((pr) => ({
+            number: pr.number,
+            title: pr.title,
+            url: pr.url,
+            author: pr.author?.login || 'ghost',
+            daysIdle: Math.round((now - new Date(pr.updatedAt).getTime()) / (24 * 60 * 60 * 1000)),
+          }));
+
+        const topReviewers = Array.from(reviewerCounts.entries())
+          .map(([login, count]) => ({ login, count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 5);
+
+        const workflows = (repo.workflows?.entries || []).map((e) => e.name);
+        const rootNames = (repo.rootTree?.entries || []).map((e) => String(e.name || '').toLowerCase());
+        const hygiene = {
+          hasReadme: rootNames.some((n) => n.startsWith('readme')),
+          hasLicense: Boolean(repo.licenseInfo?.spdxId) || rootNames.some((n) => n.startsWith('license')),
+          hasContributing: rootNames.some((n) => n.startsWith('contributing')),
+          hasCI: workflows.length > 0,
+          hasDependabot: Boolean(repo.dependabot?.oid),
+          hasRelease: Boolean(repo.latestRelease?.tagName),
+          latestRelease: repo.latestRelease || null,
+        };
+
+        return {
+          repo: {
+            fullName: repo.nameWithOwner,
+            description: repo.description || null,
+            url: repo.url,
+            homepageUrl: repo.homepageUrl || null,
+            stars: repo.stargazerCount || 0,
+            forks: repo.forkCount || 0,
+            isArchived: Boolean(repo.isArchived),
+            isFork: Boolean(repo.isFork),
+            pushedAt: repo.pushedAt,
+            primaryLanguage: repo.primaryLanguage?.name || null,
+            license:
+              repo.licenseInfo?.spdxId && repo.licenseInfo.spdxId !== 'NOASSERTION'
+                ? repo.licenseInfo.spdxId
+                : repo.licenseInfo?.name || null,
+            defaultBranch: repo.defaultBranchRef?.name || 'main',
+            topics: (repo.repositoryTopics?.nodes || []).map((t) => t.topic?.name).filter(Boolean),
+            openIssuesCount: repo.openIssues?.totalCount || 0,
+            openPRsCount: repo.openPRsCount?.totalCount || 0,
+            workflowCount: workflows.length,
+            workflows: workflows.slice(0, 10),
+          },
+          prDiagnostics: {
+            sampleSize: mergedNodes.length,
+            medianMergeHours: percentile(mergeDurationsHours, 50),
+            p90MergeHours: percentile(mergeDurationsHours, 90),
+            avgPrLinesChanged: avgPrSize,
+            unreviewedMergePct:
+              mergedNodes.length > 0
+                ? Math.round((unreviewedMerges / mergedNodes.length) * 100)
+                : null,
+            staleOpenPrCount: staleOpenPRs.length,
+            staleOpenPRs: staleOpenPRs.slice(0, 8),
+            topReviewers,
+          },
+          hygiene,
+        };
+      },
+      15 * 60
+    );
   }
 
   /**

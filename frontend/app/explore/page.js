@@ -342,3 +342,175 @@ function ExploreContent() {
                     {repoData.repo.license && (
                       <span className="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[11px] font-mono">
                         {repoData.repo.license}
+                      </span>
+                    )}
+                  </div>
+                  {repoData.repo.description && (
+                    <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl">
+                      {repoData.repo.description}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground shrink-0 tabular-nums">
+                  <span>{formatNumber(repoData.repo.stars)} stars</span>
+                  <span>{formatNumber(repoData.repo.forks)} forks</span>
+                  <span>{repoData.repo.openPRsCount} open PRs</span>
+                </div>
+              </div>
+
+              {/* PR Bottleneck Diagnostics */}
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                <StatTile
+                  label="Median time-to-merge"
+                  value={repoData.prDiagnostics.medianMergeHours !== null ? `${repoData.prDiagnostics.medianMergeHours}h` : '—'}
+                  meta={`Last ${repoData.prDiagnostics.sampleSize} merged PRs`}
+                  accent
+                />
+                <StatTile
+                  label="P90 merge tail"
+                  value={repoData.prDiagnostics.p90MergeHours !== null ? `${repoData.prDiagnostics.p90MergeHours}h` : '—'}
+                  meta="Slowest 10% PR latency"
+                />
+                <StatTile
+                  label="Avg PR size"
+                  value={repoData.prDiagnostics.avgPrLinesChanged !== null ? `${repoData.prDiagnostics.avgPrLinesChanged} LoC` : '—'}
+                  meta="Additions + deletions"
+                />
+                <StatTile
+                  label="Unreviewed merges"
+                  value={repoData.prDiagnostics.unreviewedMergePct !== null ? `${repoData.prDiagnostics.unreviewedMergePct}%` : '—'}
+                  meta="Merged w/o peer review"
+                />
+                <StatTile
+                  label="CI workflows"
+                  value={repoData.repo.workflowCount}
+                  meta={`${repoData.prDiagnostics.staleOpenPrCount} stale open PRs (>14d)`}
+                  className="col-span-2 lg:col-span-1"
+                />
+              </div>
+
+              {/* Maintainer Readiness Hygiene */}
+              {repoData.hygiene && (
+                <div className="rounded-lg border border-border bg-card p-4 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-foreground">Maintainer &amp; repository hygiene</span>
+                    {repoData.hygiene.latestRelease?.tagName && (
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        Latest release: {repoData.hygiene.latestRelease.tagName}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { label: 'README', ok: repoData.hygiene.hasReadme },
+                      { label: 'License', ok: repoData.hygiene.hasLicense },
+                      { label: 'CONTRIBUTING.md', ok: repoData.hygiene.hasContributing },
+                      { label: 'CI Workflows', ok: repoData.hygiene.hasCI },
+                      { label: 'Dependabot', ok: repoData.hygiene.hasDependabot },
+                      { label: 'Releases', ok: repoData.hygiene.hasRelease },
+                    ].map((item) => (
+                      <span
+                        key={item.label}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] font-mono',
+                          item.ok
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                            : 'border-border bg-secondary/50 text-muted-foreground'
+                        )}
+                      >
+                        <CheckCircle2 className={cn('w-3 h-3', item.ok ? 'opacity-100' : 'opacity-30')} />
+                        <span>{item.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Top Reviewers */}
+                <div className="rounded-lg border border-border bg-card overflow-hidden">
+                  <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-muted-foreground" />
+                      <span>Review load distribution</span>
+                    </h3>
+                    <span className="text-[11px] font-mono text-muted-foreground">last 30 PRs</span>
+                  </div>
+                  {repoData.prDiagnostics.topReviewers.length === 0 ? (
+                    <div className="p-6 text-xs text-muted-foreground text-center">
+                      No peer reviews recorded in the last 30 merged PRs.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-border">
+                      {repoData.prDiagnostics.topReviewers.map((rev) => (
+                        <div key={rev.login} className="flex items-center justify-between px-4 py-3 text-xs">
+                          <span className="font-mono text-foreground">@{rev.login}</span>
+                          <span className="font-mono tabular-nums text-muted-foreground">
+                            {rev.count} PRs reviewed
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Stale Open PRs */}
+                <div className="rounded-lg border border-border bg-card overflow-hidden">
+                  <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
+                      <Clock className="w-4 h-4 text-muted-foreground" />
+                      <span>Stale open PRs (&gt;14d idle)</span>
+                    </h3>
+                    <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                      {repoData.prDiagnostics.staleOpenPrCount} found
+                    </span>
+                  </div>
+                  {repoData.prDiagnostics.staleOpenPRs.length === 0 ? (
+                    <div className="p-6 text-xs text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>No stale open pull requests in recent queue.</span>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-border">
+                      {repoData.prDiagnostics.staleOpenPRs.map((pr) => (
+                        <a
+                          key={pr.number}
+                          href={pr.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-secondary/40 transition-colors"
+                        >
+                          <span className="truncate text-foreground font-medium">
+                            <span className="font-mono text-muted-foreground mr-1.5">#{pr.number}</span>
+                            {pr.title}
+                          </span>
+                          <span className="font-mono text-amber-600 dark:text-amber-400 shrink-0 tabular-nums">
+                            {pr.daysIdle}d idle
+                          </span>
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ExplorePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 font-mono text-xs text-muted-foreground">
+          Loading developer tools...
+        </div>
+      }
+    >
+      <ExploreContent />
+    </Suspense>
+  );
+}

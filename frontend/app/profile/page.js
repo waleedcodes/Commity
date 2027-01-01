@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Search, ArrowRight, ArrowUpRight, Users } from 'lucide-react';
 import { apiService } from '../services/api';
@@ -20,9 +21,12 @@ const REGIONS = [
   { id: 'Japan', label: 'Japan' },
 ];
 
+const STACKS = ['all', 'TypeScript', 'JavaScript', 'Python', 'Go', 'Rust', 'Java'];
+
 export default function ProfilesDirectoryPage() {
   const router = useRouter();
   const [region, setRegion] = useState('all');
+  const [stack, setStack] = useState('all');
   const [lookup, setLookup] = useState('');
   const [filterText, setFilterText] = useState('');
   const [users, setUsers] = useState([]);
@@ -39,6 +43,7 @@ export default function ProfilesDirectoryPage() {
           limit: 60,
           category: 'contributions',
           ...(region !== 'all' ? { location: region } : {}),
+          ...(stack !== 'all' ? { language: stack } : {}),
         };
         const res = await apiService.get('/leaderboard', params);
         if (!active) return;
@@ -56,7 +61,7 @@ export default function ProfilesDirectoryPage() {
     return () => {
       active = false;
     };
-  }, [region]);
+  }, [region, stack]);
 
   const filtered = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -108,33 +113,54 @@ export default function ProfilesDirectoryPage() {
         </button>
       </form>
 
-      {/* Region tabs & filter */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Region & stack filters */}
+      <div className="space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {REGIONS.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setRegion(r.id)}
+                className={cn(
+                  'px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer',
+                  region === r.id
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-card text-muted-foreground border-border hover:text-foreground hover:border-ring'
+                )}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            placeholder="Filter loaded profiles..."
+            className="h-9 w-full md:w-56 px-3 rounded-md border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+          />
+        </div>
+
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {REGIONS.map((r) => (
+          <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground mr-1">Stack:</span>
+          {STACKS.map((s) => (
             <button
-              key={r.id}
+              key={s}
               type="button"
-              onClick={() => setRegion(r.id)}
+              onClick={() => setStack(s)}
               className={cn(
-                'px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer',
-                region === r.id
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-card text-muted-foreground border-border hover:text-foreground hover:border-ring'
+                'px-2.5 py-1 rounded text-xs font-mono whitespace-nowrap border transition-colors cursor-pointer',
+                stack === s
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                  : 'bg-card text-muted-foreground border-border hover:text-foreground'
               )}
             >
-              {r.label}
+              {s === 'all' ? 'All stacks' : s}
             </button>
           ))}
         </div>
-
-        <input
-          type="text"
-          value={filterText}
-          onChange={(e) => setFilterText(e.target.value)}
-          placeholder="Filter loaded profiles..."
-          className="h-9 w-full md:w-56 px-3 rounded-md border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
-        />
       </div>
 
       {/* Directory Grid */}
@@ -164,9 +190,12 @@ export default function ProfilesDirectoryPage() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <img
+                    <Image
                       src={dev.avatarUrl || `https://github.com/${handle}.png?size=80`}
                       alt={handle}
+                      width={40}
+                      height={40}
+                      unoptimized
                       className="h-10 w-10 rounded-full object-cover border border-border bg-secondary shrink-0"
                     />
                     <div className="min-w-0">

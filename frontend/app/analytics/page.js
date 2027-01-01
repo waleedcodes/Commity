@@ -1,9 +1,10 @@
-// [Commity Phase 1: Prepare] page.js
+// [Commity Phase 2: Implement] page.js
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import { ArrowLeftRight, Share2, Check, ArrowRight, GitCompareArrows } from 'lucide-react';
 import { useCompareUsers } from '../hooks/useAnalytics';
 import { SectionHeader, EmptyState } from '../components/ui/DataPrimitives';
@@ -197,9 +198,12 @@ function AnalyticsContent() {
         <div className="rounded-lg border border-border bg-card overflow-hidden">
           <div className="grid grid-cols-12 items-center gap-4 px-4 py-5 border-b border-border bg-secondary/30">
             <Link href={`/profile/${pA.username}`} className="col-span-5 flex items-center gap-3 min-w-0 group">
-              <img
+              <Image
                 src={pA.avatarUrl || `https://github.com/${pA.username}.png?size=96`}
                 alt={pA.username}
+                width={44}
+                height={44}
+                unoptimized
                 className="h-11 w-11 rounded-full border border-border object-cover shrink-0"
               />
               <div className="min-w-0">
@@ -225,9 +229,12 @@ function AnalyticsContent() {
                   @{pB.username}
                 </div>
               </div>
-              <img
+              <Image
                 src={pB.avatarUrl || `https://github.com/${pB.username}.png?size=96`}
                 alt={pB.username}
+                width={44}
+                height={44}
+                unoptimized
                 className="h-11 w-11 rounded-full border border-border object-cover shrink-0"
               />
             </Link>
@@ -236,45 +243,101 @@ function AnalyticsContent() {
           <div className="divide-y divide-border">
             <MetricComparisonRow
               label="Total contributions"
-              aVal={pA.totalContributions || 0}
-              bVal={pB.totalContributions || 0}
+              aVal={pA.lifetime?.contributions ?? pA.totalContributions ?? 0}
+              bVal={pB.lifetime?.contributions ?? pB.totalContributions ?? 0}
             />
             <MetricComparisonRow
               label="Public contributions"
-              aVal={pA.publicContributions || 0}
-              bVal={pB.publicContributions || 0}
+              aVal={pA.lifetime?.publicContributions ?? pA.publicContributions ?? 0}
+              bVal={pB.lifetime?.publicContributions ?? pB.publicContributions ?? 0}
             />
             <MetricComparisonRow
               label="Commits"
-              aVal={pA.totalCommits || 0}
-              bVal={pB.totalCommits || 0}
+              aVal={pA.lifetime?.commits ?? pA.totalCommits ?? 0}
+              bVal={pB.lifetime?.commits ?? pB.totalCommits ?? 0}
             />
             <MetricComparisonRow
               label="Pull requests"
-              aVal={pA.totalPullRequests || 0}
-              bVal={pB.totalPullRequests || 0}
+              aVal={pA.lifetime?.pullRequests ?? pA.totalPullRequests ?? 0}
+              bVal={pB.lifetime?.pullRequests ?? pB.totalPullRequests ?? 0}
+            />
+            <MetricComparisonRow
+              label="Code reviews"
+              aVal={pA.lifetime?.reviews ?? pA.totalReviews ?? 0}
+              bVal={pB.lifetime?.reviews ?? pB.totalReviews ?? 0}
             />
             <MetricComparisonRow
               label="Followers"
-              aVal={pA.followers || 0}
-              bVal={pB.followers || 0}
+              aVal={pA.followers ?? 0}
+              bVal={pB.followers ?? 0}
             />
             <MetricComparisonRow
               label="Public repositories"
-              aVal={pA.publicRepos || 0}
-              bVal={pB.publicRepos || 0}
+              aVal={pA.lifetime?.publicRepos ?? pA.publicRepos ?? 0}
+              bVal={pB.lifetime?.publicRepos ?? pB.publicRepos ?? 0}
             />
             <MetricComparisonRow
               label="Longest streak (days)"
-              aVal={pA.longestStreak || 0}
-              bVal={pB.longestStreak || 0}
+              aVal={pA.lifetime?.streak ?? pA.longestStreak ?? 0}
+              bVal={pB.lifetime?.streak ?? pB.longestStreak ?? 0}
             />
           </div>
 
+          {((pA.topLanguages && pA.topLanguages.length > 0) || (pB.topLanguages && pB.topLanguages.length > 0)) && (() => {
+            const langsA = (pA.topLanguages || []).map((l) => l.name);
+            const langsB = (pB.topLanguages || []).map((l) => l.name);
+            const setB = new Set(langsB);
+            const shared = langsA.filter((l) => setB.has(l));
+            return (
+              <div className="p-4 border-t border-border bg-secondary/10 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div className="space-y-1.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    @{pA.username} stack
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {langsA.slice(0, 5).map((l) => (
+                      <span key={l} className="px-2 py-0.5 rounded border border-border bg-card font-mono text-[11px]">
+                        {l}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    Shared languages ({shared.length})
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {shared.length === 0 ? (
+                      <span className="text-muted-foreground">No top-stack overlap</span>
+                    ) : (
+                      shared.map((l) => (
+                        <span key={l} className="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-mono text-[11px]">
+                          {l}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+                <div className="space-y-1.5 md:text-right">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    @{pB.username} stack
+                  </div>
+                  <div className="flex flex-wrap md:justify-end gap-1">
+                    {langsB.slice(0, 5).map((l) => (
+                      <span key={l} className="px-2 py-0.5 rounded border border-border bg-card font-mono text-[11px]">
+                        {l}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="px-4 py-3 border-t border-border bg-secondary/20 flex items-center justify-between text-[11px] font-mono text-muted-foreground">
-            <span>{formatNumber(pA.totalContributions || 0)} contribs</span>
+            <span>{formatNumber(pA.lifetime?.contributions ?? pA.totalContributions ?? 0)} contribs</span>
             <span>365-day GitHub GraphQL data</span>
-            <span>{formatNumber(pB.totalContributions || 0)} contribs</span>
+            <span>{formatNumber(pB.lifetime?.contributions ?? pB.totalContributions ?? 0)} contribs</span>
           </div>
         </div>
       )}

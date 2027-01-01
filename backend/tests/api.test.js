@@ -105,7 +105,7 @@ const mockSnapshot = {
   totalUsersFound: 160760,
   minimumFollowers: 69,
   rankings: [
-    { rank: 1, username: 'sufiyanshahiddev', name: 'Sufiyan Shahid', totalContributions: 140654, followers: 120 }
+    { rank: 1, username: 'farhanashrafdev', name: 'Farhan Ashraf', totalContributions: 11299, followers: 2129 }
   ]
 };
 
@@ -197,12 +197,13 @@ afterAll(async () => {
 });
 
 describe('Health Check Endpoint', () => {
-  test('GET /health should return 200', async () => {
-    const response = await request(app)
-      .get('/health')
-      .expect(200);
+  test('GET /health should return structured health payload', async () => {
+    const response = await request(app).get('/health');
 
-    expect(response.body).toHaveProperty('status', 'OK');
+    expect([200, 503]).toContain(response.status);
+    expect(response.body).toHaveProperty('status');
+    expect(['ok', 'degraded']).toContain(response.body.status);
+    expect(response.body).toHaveProperty('database');
     expect(response.body).toHaveProperty('timestamp');
     expect(response.body).toHaveProperty('uptime');
     expect(response.body).toHaveProperty('environment');
@@ -269,6 +270,37 @@ describe('API Routes', () => {
       expect(response.headers['content-type']).toContain('image/svg+xml');
       const content = response.text || (response.body && response.body.toString()) || '';
       expect(content).toContain('<svg');
+    });
+
+    test('GET /api/users/:username/card.svg should return Proof-of-Work SVG card', async () => {
+      const response = await request(app)
+        .get('/api/users/octocat/card.svg?theme=light')
+        .expect(200);
+
+      expect(response.headers['content-type']).toContain('image/svg+xml');
+      const content = response.text || (response.body && response.body.toString()) || '';
+      expect(content).toContain('<svg');
+      expect(content).toContain('@octocat');
+      expect(content).toContain('365D CONTRIBUTIONS');
+    });
+
+    test('GET /api/users/:username/audit should return engineering signals and portfolio audit', async () => {
+      const DeveloperInsightsService = require('../src/services/developerInsightsService');
+      const spy = jest.spyOn(DeveloperInsightsService, 'getUserAudit').mockResolvedValueOnce({
+        username: 'octocat',
+        signals: { totalContributions: 1850, collaborationRatioPct: 5.2, activeDays365: 200, activeWeeks: 45, totalWeeks: 52, consistencyPct: 87 },
+        calendar: [],
+        portfolio: { totalRepos: 8, originalRepos: 8, forkedRepos: 0, archivedRepos: 0, missingDescriptionCount: 1, missingLicenseCount: 0, missingTopicsCount: 2, staleCount: 0, showcaseCandidates: [], recommendations: [] },
+      });
+
+      const response = await request(app)
+        .get('/api/users/octocat/audit')
+        .expect(200);
+
+      expect(response.body).toHaveProperty('success', true);
+      expect(response.body.data).toHaveProperty('signals');
+      expect(response.body.data).toHaveProperty('portfolio');
+      spy.mockRestore();
     });
   });
 
@@ -398,5 +430,86 @@ describe('Error Handling', () => {
 
     expect(response.body).toHaveProperty('success', false);
     expect(response.body.error).toHaveProperty('type', 'ValidationError');
+  });
+});
+
+describe('Anti-Spam Ranking, Concurrency & Developer Tools', () => {
+  test('isSpamAnomaly should flag both public commit bots and private contribution anomalies', () => {
+    const rankingService = require('../src/services/githubRankingService');
+    expect(rankingService.isSpamAnomaly({ totalCommits: 108883, totalContributions: 108932, followers: 90 })).toBe(true);
+    expect(rankingService.isSpamAnomaly({ totalCommits: 267, totalContributions: 88308, followers: 140 })).toBe(true);
+    expect(rankingService.isSpamAnomaly({ totalCommits: 10, totalContributions: 250000, followers: 500 })).toBe(true);
+    expect(rankingService.isSpamAnomaly({ totalCommits: 1555, totalContributions: 9544, followers: 430 })).toBe(false);
+    expect(rankingService.isSpamAnomaly({ totalCommits: 10254, totalContributions: 36778, followers: 266 })).toBe(false);
+  });
+
+  test('getNonSpamMongoFilter should enforce active individual non-anomalous constraints', () => {
+    const rankingService = require('../src/services/githubRankingService');
+    const filter = rankingService.getNonSpamMongoFilter();
+    expect(filter).toHaveProperty('isActive', true);
+    expect(filter).toHaveProperty('accountType');
+    expect(Array.isArray(filter.$nor)).toBe(true);
+    expect(filter.$nor.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test('CacheManager.getOrSet should coalesce concurrent misses into one loader execution', async () => {
+    const CacheManager = require('../src/utils/cache');
+    let invocations = 0;
+    const key = `jest_singleflight_${Date.now()}`;
+    const results = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        CacheManager.getOrSet('user_profile', key, async () => {
+          invocations += 1;
+          await new Promise((r) => setTimeout(r, 20));
+          return { ok: true };
+        }, 30)
+      )
+    );
+    expect(invocations).toBe(1);
+    expect(results).toHaveLength(25);
+  });
+
+  test('GET /api/analytics/repo should validate required repo query param', async () => {
+    const response = await request(app)
+      .get('/api/analytics/repo')
+      .expect(400);
+
+    expect(response.body).toHaveProperty('success', false);
+  });
+
+  test('GET /api/analytics/repo should return PR diagnostics and hygiene checklist', async () => {
+    const GitHubService = require('../src/services/githubService');
+    const spy = jest.spyOn(GitHubService.prototype, 'getRepoHealthAndPRMetrics').mockResolvedValueOnce({
+      repo: { fullName: 'octocat/hello-world', stars: 100, forks: 20, openPRsCount: 2, workflowCount: 1 },
+      prDiagnostics: { sampleSize: 10, medianMergeHours: 4.5, p90MergeHours: 24.0, avgPrLinesChanged: 120, unreviewedMergePct: 10, staleOpenPrCount: 0, staleOpenPRs: [], topReviewers: [] },
+      hygiene: { hasReadme: true, hasLicense: true, hasContributing: true, hasCI: true, hasDependabot: false, hasRelease: true },
+    });
+
+    const response = await request(app)
+      .get('/api/analytics/repo?repo=octocat/hello-world')
+      .expect(200);
+
+    expect(response.body).toHaveProperty('success', true);
+    expect(response.body.data.prDiagnostics).toHaveProperty('medianMergeHours', 4.5);
+    expect(response.body.data.hygiene).toHaveProperty('hasCI', true);
+    spy.mockRestore();
+  });
+
+  test('GET /api/explore/issues should return unclaimed good-first-issues list', async () => {
+    const GitHubService = require('../src/services/githubService');
+    const spy = jest.spyOn(GitHubService.prototype, 'searchGoodFirstIssues').mockResolvedValueOnce({
+      totalCount: 1,
+      language: 'TypeScript',
+      issues: [{ id: 1, number: 42, title: 'Improve docs', repoFullName: 'octocat/hello-world', comments: 0 }],
+    });
+
+    const response = await request(app)
+      .get('/api/explore/issues?language=TypeScript')
+      .expect(200);
+
+    expect(response.body).toHaveProperty('success', true);
+    expect(Array.isArray(response.body.data.issues)).toBe(true);
+    expect(response.body.data.issues[0]).toHaveProperty('comments', 0);
+    spy.mockRestore();
   });
 });

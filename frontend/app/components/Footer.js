@@ -26,6 +26,12 @@ export default function Footer() {
             <Link href="/profile" className="hover:text-foreground transition-colors">
               Directory
             </Link>
+            <Link href="/explore" className="hover:text-foreground transition-colors">
+              Explore OSS
+            </Link>
+            <Link href="/developers" className="hover:text-foreground transition-colors">
+              API &amp; Embeds
+            </Link>
             <Link href="/analytics" className="hover:text-foreground transition-colors">
               Compare
             </Link>

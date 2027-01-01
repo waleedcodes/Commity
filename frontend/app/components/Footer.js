@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] Footer.js
+// [Commity Phase 2: Implement] Footer.js
 import Link from 'next/link';
 
 export default function Footer() {
@@ -26,6 +26,12 @@ export default function Footer() {
             </Link>
             <Link href="/profile" className="hover:text-foreground transition-colors">
               Directory
+            </Link>
+            <Link href="/explore" className="hover:text-foreground transition-colors">
+              Explore OSS
+            </Link>
+            <Link href="/developers" className="hover:text-foreground transition-colors">
+              API &amp; Embeds
             </Link>
             <Link href="/analytics" className="hover:text-foreground transition-colors">
               Compare

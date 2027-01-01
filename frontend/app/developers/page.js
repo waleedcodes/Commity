@@ -176,3 +176,92 @@ export default function DevelopersApiPage() {
               <button
                 type="button"
                 onClick={() => copyText(codeSnippet, setCopiedCode)}
+                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                {copiedCode ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedCode ? 'Copied' : 'Copy snippet'}</span>
+              </button>
+            </div>
+            <pre className="p-2.5 rounded border border-border bg-background font-mono text-[11px] text-foreground overflow-x-auto">
+              {codeSnippet}
+            </pre>
+          </div>
+
+          <div className="flex-1 p-4 bg-background/50 overflow-auto max-h-[380px]">
+            {loading ? (
+              <div className="text-xs font-mono text-muted-foreground">Fetching live JSON...</div>
+            ) : error ? (
+              <div className="text-xs font-mono text-red-500">{error}</div>
+            ) : (
+              <pre className="font-mono text-[11px] text-foreground/90 leading-relaxed whitespace-pre-wrap break-words">
+                {responseJson}
+              </pre>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Proof-of-Work SVG Card Generator */}
+      <div className="rounded-lg border border-border bg-card p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Proof-of-Work SVG Card</h2>
+            <p className="text-xs text-muted-foreground">
+              Embeds 365-day total, public split, PRs &amp; reviews, followers, stack, and regional rank.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={svgUser}
+              onChange={(e) => setSvgUser(e.target.value)}
+              placeholder="GitHub username"
+              className="h-8 w-44 px-2.5 rounded-md border border-border bg-background text-xs font-mono text-foreground focus:outline-none"
+            />
+            <div className="inline-flex rounded-md border border-border bg-background p-0.5">
+              {['dark', 'light'].map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setSvgTheme(t)}
+                  className={cn(
+                    'px-2.5 py-1 rounded text-[11px] font-medium capitalize cursor-pointer',
+                    svgTheme === t ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                  )}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-md border border-border bg-background p-6 flex items-center justify-center overflow-x-auto">
+          <Image
+            src={cardPath}
+            alt={`${cleanSvgUser} Commity Proof-of-Work Card`}
+            width={460}
+            height={172}
+            unoptimized
+            className="max-w-full h-auto"
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap px-3 py-2 rounded-md border border-border bg-secondary/40 font-mono text-xs text-foreground">
+            {cardMarkdown}
+          </code>
+          <button
+            type="button"
+            onClick={() => copyText(cardMarkdown, setCopiedSvg)}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-border bg-card hover:bg-secondary text-xs font-medium text-foreground shrink-0 cursor-pointer"
+          >
+            {copiedSvg ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedSvg ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

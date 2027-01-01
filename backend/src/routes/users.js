@@ -1,4 +1,4 @@
-// [Commity Phase 1: Prepare] users.js
+// [Commity Phase 2: Implement] users.js
 const express = require('express');
 const router = express.Router();
 
@@ -58,6 +58,11 @@ router.get('/:username/streak.svg',
   UserController.getUserStreakSvg
 );
 
+router.get('/:username/card.svg',
+  validateGitHubUsername,
+  UserController.getUserCardSvg
+);
+
 /**
  * @route   GET /api/users/:username/streak
  * @desc    Get authentic GitHub contribution streak statistics
@@ -97,6 +102,11 @@ router.get('/:username',
 router.post('/:username/sync',
   validateGitHubUsername,
   UserController.syncUserProfile
+);
+
+router.get('/:username/audit',
+  validateGitHubUsername,
+  UserController.getUserAudit
 );
 
 /**

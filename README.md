@@ -1,4 +1,3 @@
-<!-- [Commity Phase 2: Implement] README.md -->
 # Commity
 
 **GitHub developer intelligence, anti-spam regional rankings, portfolio audits, and open-source opportunity discovery — powered directly by GitHub GraphQL & REST.**

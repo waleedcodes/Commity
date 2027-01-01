@@ -1,8 +1,9 @@
-// [Commity Phase 1: Prepare] page.js
+// [Commity Phase 2: Implement] page.js
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { RotateCw, Activity, ArrowUpRight } from 'lucide-react';
 import { apiService } from '../services/api';
 import { formatNumber, formatRelativeTime } from '../utils/helpers';
@@ -145,9 +146,12 @@ export default function DashboardPage() {
                       <span className="font-mono text-xs text-muted-foreground w-5 tabular-nums">
                         {String(idx + 1).padStart(2, '0')}
                       </span>
-                      <img
+                      <Image
                         src={dev.avatarUrl || `https://github.com/${handle}.png?size=64`}
                         alt={handle}
+                        width={28}
+                        height={28}
+                        unoptimized
                         className="h-7 w-7 rounded-full object-cover border border-border shrink-0"
                       />
                       <div className="min-w-0">

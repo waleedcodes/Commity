@@ -30,3 +30,36 @@ export default function ContributionHeatmap({ calendar = [], signals = null }) {
 
     for (const d of days) {
       const c = d?.contributionCount ?? d?.count ?? 0;
+      if (c > 0) active += 1;
+      if (c > max) max = c;
+    }
+
+    for (let i = 0; i < days.length; i += 7) {
+      grouped.push(days.slice(i, i + 7));
+    }
+
+    return { weeks: grouped, maxCount: max, activeDays: active };
+  }, [calendar]);
+
+  if (!weeks || weeks.length === 0) {
+    return (
+      <div className="rounded-lg border border-border bg-card p-5 text-xs text-muted-foreground font-mono">
+        365-day contribution calendar will appear once synced.
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-card p-4 sm:p-5 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="space-y-0.5">
+          <h2 className="text-sm font-semibold text-foreground">365-day activity heatmap</h2>
+          <p className="text-xs text-muted-foreground font-mono tabular-nums">
+            {activeDays} active days
+            {signals?.activeWeeks ? ` · ${signals.activeWeeks}/${signals.totalWeeks} active weeks` : ''}
+            {signals?.peakDay?.count ? ` · Peak ${signals.peakDay.count} on ${signals.peakDay.date}` : ''}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground">
+          <span>Less</span>

@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] TopDevelopersSection.js
 'use client';
 
 import Link from 'next/link';

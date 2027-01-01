@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { ArrowUpRight, Users } from 'lucide-react';
 import { SectionHeader, RankBadge, LoadingRows, EmptyState } from '../ui/DataPrimitives';
 import { cn } from '@/lib/utils';
@@ -109,9 +110,12 @@ export default function RegionalExplorer({
                   </div>
 
                   <div className="col-span-7 sm:col-span-5 flex items-center gap-3 min-w-0">
-                    <img
+                    <Image
                       src={user.avatarUrl || user.avatar || `https://github.com/${handle}.png?size=64`}
                       alt={handle}
+                      width={32}
+                      height={32}
+                      unoptimized
                       className="h-8 w-8 rounded-full object-cover bg-secondary shrink-0 border border-border"
                     />
                     <div className="min-w-0">

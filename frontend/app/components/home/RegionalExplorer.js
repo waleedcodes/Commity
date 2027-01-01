@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] RegionalExplorer.js
 'use client';
 
 import Link from 'next/link';

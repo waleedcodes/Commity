@@ -1,9 +1,10 @@
-// [Commity Phase 1: Prepare] page.js
+// [Commity Phase 2: Implement] page.js
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Search, Copy, Check, ArrowRight, ArrowLeft, Sparkles } from 'lucide-react';
 import { apiService } from '../services/api';
 import { SectionHeader, StatTile, RankBadge, EmptyState } from '../components/ui/DataPrimitives';
@@ -148,9 +149,12 @@ function WrappedContent() {
           <div className="rounded-lg border border-border bg-card p-8 sm:p-10 space-y-8">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
-                <img
+                <Image
                   src={data.user?.avatarUrl || `https://github.com/${username}.png?size=96`}
                   alt={username}
+                  width={40}
+                  height={40}
+                  unoptimized
                   className="h-10 w-10 rounded-full border border-border object-cover"
                 />
                 <div className="min-w-0">

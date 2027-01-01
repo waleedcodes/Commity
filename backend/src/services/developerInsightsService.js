@@ -136,3 +136,73 @@ class DeveloperInsightsService {
             severity: 'warn',
             title: `${missingDescription.length} active original ${missingDescription.length === 1 ? 'repo lacks' : 'repos lack'} a description`,
             action: 'Add concise 1-sentence descriptions so visitors & search can understand each project immediately.',
+            repos: missingDescription.slice(0, 6),
+          });
+        }
+        if (missingLicense.length > 0) {
+          recommendations.push({
+            id: 'missing_licenses',
+            severity: 'warn',
+            title: `${missingLicense.length} active ${missingLicense.length === 1 ? 'repo has' : 'repos have'} no open-source license`,
+            action: 'Add an MIT/Apache-2.0 LICENSE file so other developers can legally reuse or contribute to your code.',
+            repos: missingLicense.slice(0, 6),
+          });
+        }
+        if (missingTopics.length > 0) {
+          recommendations.push({
+            id: 'missing_topics',
+            severity: 'info',
+            title: `${missingTopics.length} active ${missingTopics.length === 1 ? 'repo has' : 'repos have'} no GitHub topic tags`,
+            action: 'Add 3–5 stack topics (e.g. typescript, nextjs, api) to improve GitHub search discovery.',
+            repos: missingTopics.slice(0, 6),
+          });
+        }
+        if (staleOriginalRepos.length > 0) {
+          recommendations.push({
+            id: 'stale_repos',
+            severity: 'info',
+            title: `${staleOriginalRepos.length} original ${staleOriginalRepos.length === 1 ? 'repo' : 'repos'} untouched for over 1 year`,
+            action: 'Archive retired experiments or refresh pinned docs so your profile highlights current work.',
+            repos: staleOriginalRepos.slice(0, 6),
+          });
+        }
+
+        return {
+          username,
+          signals: {
+            totalContributions: total,
+            publicRatioPct: total > 0 ? Math.round((publicTotal / total) * 100) : 0,
+            collaborationEvents: collabEvents,
+            collaborationRatioPct: total > 0 ? Number(((collabEvents / total) * 100).toFixed(1)) : 0,
+            pullRequests,
+            codeReviews,
+            issuesOpened,
+            activeDays365,
+            activeWeeks: activeWeeks52,
+            totalWeeks,
+            consistencyPct: totalWeeks > 0 ? Math.round((activeWeeks52 / totalWeeks) * 100) : 0,
+            weekdaySharePct: totalCalendarContribs > 0 ? Math.round((weekdayContribs / totalCalendarContribs) * 100) : 0,
+            weekendSharePct: totalCalendarContribs > 0 ? Math.round((weekendContribs / totalCalendarContribs) * 100) : 0,
+            peakDay,
+          },
+          calendar,
+          portfolio: {
+            totalRepos: repos.length,
+            originalRepos: originalRepos.length,
+            forkedRepos: repos.length - originalRepos.length,
+            archivedRepos: originalRepos.filter((r) => r.archived).length,
+            missingDescriptionCount: missingDescription.length,
+            missingLicenseCount: missingLicense.length,
+            missingTopicsCount: missingTopics.length,
+            staleCount: staleOriginalRepos.length,
+            showcaseCandidates,
+            recommendations,
+          },
+        };
+      },
+      10 * 60
+    );
+  }
+}
+
+module.exports = DeveloperInsightsService;

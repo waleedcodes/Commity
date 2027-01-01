@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] CommandPalette.js
 'use client';
 
 import { useState, useEffect, useRef, useMemo } from 'react';

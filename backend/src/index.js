@@ -1,3 +1,4 @@
+// [Commity Phase 1: Prepare] index.js
 require('dotenv').config();
 
 const express = require('express');

@@ -20,3 +20,15 @@ jobs:
           node-version: 20
 
       - name: Install backend dependencies & run Jest
+        working-directory: backend
+        run: npm ci && npm test
+
+      - name: Verify backend/src to frontend/server parity
+        run: |
+          chmod +x scripts/sync-server.sh
+          ./scripts/sync-server.sh
+          git diff --exit-code frontend/server
+
+      - name: Install frontend dependencies, lint & build
+        working-directory: frontend
+        run: npm ci && npm run lint && npm run build

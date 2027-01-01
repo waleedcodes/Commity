@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] index.js
 require('dotenv').config();
 
 const express = require('express');

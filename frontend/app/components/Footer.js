@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] Footer.js
 import Link from 'next/link';
 
 export default function Footer() {

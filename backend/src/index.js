@@ -76,6 +76,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.get('/api/platform/stats', require('./controllers/analyticsController').getPlatformStats);
+app.get('/api/explore/issues', require('./controllers/analyticsController').exploreIssues);
 
 app.use('*', notFound);
 app.use(errorHandler);

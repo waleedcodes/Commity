@@ -1,4 +1,3 @@
-// [Commity Phase 2: Implement] next.config.mjs
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   serverExternalPackages: ['mongoose'],
